@@ -22,3 +22,6 @@ Thumbs.db
 # Texture tooling
 __pycache__/
 *.pyc
+
+# Release jars
+/dist/
