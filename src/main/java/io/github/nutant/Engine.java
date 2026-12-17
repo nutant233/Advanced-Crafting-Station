@@ -14,9 +14,9 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 
-import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 
 import java.util.List;
 import java.util.Set;
@@ -45,12 +45,15 @@ final class Engine {
 
     private final Level level;
     private final Stock stock;
-    private final List<Plan> library = new ObjectArrayList<>();
-    private final Object2ObjectOpenCustomHashMap<ItemStack, Plan> producers = new Object2ObjectOpenCustomHashMap<>(Stock.SAME);
+    private final StationEntity station;
+    // These are references to the station's indexes. Resolutions, including misses, last one request.
+    private PatternLibrary[] libraries;
+    private Reference2ObjectOpenHashMap<Pattern, Plan> resolved;
     private final Set<Key> path = new ObjectOpenHashSet<>();
     private int budget = 8192;
 
     private Engine(StationEntity station, Player player, StorageView view) {
+        this.station = station;
         level = station.getLevel();
         stock = new Stock(station, player, view);
     }
@@ -181,8 +184,12 @@ final class Engine {
         if (target == null) return 0;
         Engine engine = new Engine(station, player, null);
         if (chain) {
-            if (station.source != 2) engine.load(station, station.favorites);
-            if (station.source != 1) engine.load(station, station.history);
+            engine.libraries = switch (station.source) {
+                case 1 -> new PatternLibrary[] { station.favorites };
+                case 2 -> new PatternLibrary[] { station.history };
+                default -> new PatternLibrary[] { station.favorites, station.history };
+            };
+            engine.resolved = new Reference2ObjectOpenHashMap<>();
         }
         int limit = times < 0 ? 4096 : Math.min(times, 4096);
         int done = 0;
@@ -200,14 +207,31 @@ final class Engine {
         return done > 0 && engine.stock.commit() ? done : 0;
     }
 
-    private void load(StationEntity station, List<Pattern> patterns) {
-        for (Pattern pattern : patterns) {
-            Plan plan = resolve(station, pattern.type(), pattern.recipeId(), pattern.grid(), station.fluid);
-            if (plan != null && ItemStack.isSameItemSameComponents(plan.result, pattern.result())) {
-                library.add(plan);
-                producers.putIfAbsent(plan.result, plan);
+    private Plan producer(Pattern pattern) {
+        Plan plan = resolved.get(pattern);
+        if (plan != null || resolved.containsKey(pattern)) return plan;
+        plan = resolve(station, pattern.type(), pattern.recipeId(), pattern.grid(), station.fluid);
+        if (plan != null && !Stock.SAME.equals(plan.result, pattern.result())) plan = null;
+        resolved.put(pattern, plan);
+        return plan;
+    }
+
+    private boolean produceExact(ItemStack desired, int need, boolean batch) {
+        if (libraries == null) return false;
+        for (var library : libraries) {
+            var bucket = library.producers(desired);
+            if (bucket == null) continue;
+            for (int i = 0; i < bucket.size() && budget > 0; i++) {
+                Plan plan = producer(bucket.get(i));
+                if (plan == null || path.contains(plan.key)) continue;
+                int mark = stock.mark();
+                int crafts = 1 + (need - 1) / plan.result.getCount();
+                boolean made = batch ? bulk(plan, crafts) : make(plan);
+                if (made && stock.takeExact(desired, need) == need) return true;
+                stock.rollback(mark);
             }
         }
+        return false;
     }
 
     // Only vanilla fixed-output recipes with exact inputs and no remainders are linear.
@@ -228,10 +252,7 @@ final class Engine {
                 if (plan.fluids[i] != null) return false;
                 int need = times - stock.takeExact(desired, times);
                 if (need == 0) continue;
-                Plan producer = producers.get(desired);
-                if (producer == null) return false;
-                int crafts = 1 + (need - 1) / producer.result.getCount();
-                if (!bulk(producer, crafts) || stock.takeExact(desired, need) != need) return false;
+                if (!produceExact(desired, need, true)) return false;
             }
             success = stock.produce(plan.result, times);
             return success;
@@ -258,7 +279,8 @@ final class Engine {
                 if (stock.takeExact(desired, 1) == 1) continue;
                 var accepts = alternatives(plan, grid, i);
                 ItemStack actual = stock.take(accepts, 1);
-                if (actual.isEmpty()) actual = intermediate(accepts);
+                if (actual.isEmpty() && produceExact(desired, 1, false)) continue;
+                if (actual.isEmpty()) actual = substitute(desired, accepts);
                 if (actual.isEmpty()) return false;
                 grid.setItem(i, actual);
             }
@@ -277,11 +299,21 @@ final class Engine {
         }
     }
 
-    private ItemStack intermediate(Predicate<ItemStack> accepts) {
-        for (Plan candidate : library) {
-            if (budget <= 0) break;
-            if (!accepts.test(candidate.result)) continue;
-            if (make(candidate)) return stock.take(s -> ItemStack.isSameItemSameComponents(s, candidate.result), 1);
+    // A tag, mirrored pattern or custom rule can accept other outputs. Test the saved
+    // output against the caller first, without resolving the producer's recipe.
+    private ItemStack substitute(ItemStack desired, Predicate<ItemStack> accepts) {
+        if (libraries == null) return ItemStack.EMPTY;
+        for (var library : libraries) {
+            for (int i = 0; i < library.size() && budget > 0; i++) {
+                Pattern pattern = library.get(i);
+                ItemStack output = pattern.result();
+                if (Stock.SAME.equals(desired, output) || !accepts.test(output)) continue;
+                Plan candidate = producer(pattern);
+                if (candidate == null || path.contains(candidate.key)) continue;
+                int mark = stock.mark();
+                if (make(candidate) && stock.takeExact(output, 1) == 1) return output.copyWithCount(1);
+                stock.rollback(mark);
+            }
         }
         return ItemStack.EMPTY;
     }

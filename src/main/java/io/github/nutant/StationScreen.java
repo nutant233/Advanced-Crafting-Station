@@ -29,7 +29,30 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     private static final int GRID_X = 178, GRID_Y = 23, RESULT_X = 266, RESULT_Y = 40;
     private Button typeButton, previousOutput, nextOutput;
     private Button browse, prev, next, reset, fluid, source;
-    private EditBox range, amount;
+    private EditBox range, amount, search;
+    private Button filter;
+    private String sentQuery = "", query = "";
+    private int debounce, confirmTicks, lastTab = -1;
+
+    private void sendSearch() {
+        debounce = 0;
+        if (!query.equals(sentQuery)) {
+            RecipeTransfer.search(menu, query);
+            sentQuery = query;
+        }
+    }
+
+    private boolean searchPending() {
+        return !query.equals(sentQuery) || menu.wide(QUERY_HASH) != query.strip().toLowerCase(Locale.ROOT).hashCode();
+    }
+
+    private void resetLibrary() {
+        if (confirmTicks > 0) {
+            send(RESET);
+            confirmTicks = 0;
+        } else confirmTicks = 60;
+    }
+
     private int hoveredIcon;
 
     public StationScreen(StationMenu menu, Inventory inventory, Component title) {
@@ -100,7 +123,21 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         prev = button(8, 119, 18, Component.literal("<"), () -> send(PREV));
         next = button(77, 119, 18, Component.literal(">"), () -> send(NEXT));
         browse = button(99, 119, 71, text("browse"), () -> send(BROWSE));
-        reset = button(99, 119, 71, text("reset"), () -> send(RESET));
+        search = addRenderableWidget(new EditBox(font, leftPos + 8, topPos + 6, 99, 14, text("search")));
+        search.setMaxLength(64);
+        search.setValue(query);
+        search.setSuggestion(query.isEmpty() ? text("search").getString() : null);
+        search.setResponder(value -> {
+            query = value;
+            search.setSuggestion(value.isEmpty() ? text("search").getString() : null);
+            debounce = 5;
+            confirmTicks = 0;
+        });
+        filter = button(99, 119, 52, text("all_types"), () -> {
+            confirmTicks = 0;
+            send(FILTER);
+        });
+        reset = button(153, 119, 17, Component.literal("×"), this::resetLibrary);
         for (int i = 0; i < actions.length; i++) {
             int action = ONCE + i;
             actions[i] = button(178 + i % 3 * 44, 77 + i / 3 * 18, 42, text(ACTIONS[i]), () -> send(action));
@@ -111,6 +148,10 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         fluid.setTooltip(Tooltip.create(text("fluid_tip")));
         source = button(178, 173, 130, Component.empty(), () -> send(SOURCE));
         updateControls();
+    }
+
+    private Component filterLabel() {
+        return menu.value(FILTER_TYPE) == 0 ? text("all_types") : StationTypes.name(menu.type(FILTER_TYPE));
     }
 
     private void updateControls() {
@@ -125,9 +166,21 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         for (int i = 0; i < tabs.length; i++) tabs[i].active = i != tab;
         for (int i = 0; i < actions.length; i++) actions[i].active = i == CLEAR - ONCE || !menu.icon(RESULT).isEmpty();
         prev.visible = next.visible = tab != BUFFER;
-        prev.active = menu.value(PAGE) > 0;
-        next.active = menu.value(PAGE) + 1 < menu.value(PAGES);
-        reset.visible = tab >= HISTORY;
+        prev.active = menu.page() > 0;
+        next.active = menu.page() + 1 < menu.pages();
+        if (lastTab != tab) {
+            confirmTicks = 0;
+            lastTab = tab;
+        }
+        boolean library = tab >= HISTORY;
+        search.setVisible(library);
+        if (!library && search.isFocused()) search.setFocused(false);
+        reset.visible = filter.visible = library;
+        if (library) {
+            filter.setMessage(Component.literal(font.plainSubstrByWidth(filterLabel().getString(), 46)));
+            reset.active = query.isBlank() && menu.value(FILTER_TYPE) == 0 && !searchPending() && menu.wide(USED) > 0;
+            reset.setMessage(Component.literal(confirmTicks > 0 ? "!" : "×"));
+        }
         browse.visible = tab == MATERIALS;
         browse.setMessage(text(switch (menu.value(MODE)) {
             case DIRECTORY -> "aggregate";
@@ -144,11 +197,20 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
+        if (confirmTicks > 0) confirmTicks--;
+        if (menu.value(TAB) >= HISTORY && debounce > 0 && --debounce == 0) sendSearch();
         updateControls();
     }
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (search.isFocused()) {
+            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_ESCAPE) {
+                sendSearch();
+                search.setFocused(false);
+            } else search.keyPressed(key, scanCode, modifiers);
+            return true;
+        }
         if (range.isFocused() || amount.isFocused()) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 commit(range, RANGE);
@@ -161,6 +223,15 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             }
         }
         return super.keyPressed(key, scanCode, modifiers);
+    }
+
+    private String capacity() {
+        int limit = menu.wide(CAPACITY);
+        return menu.wide(USED) + "/" + (limit == 0 ? "∞" : limit);
+    }
+
+    private String pageLabel() {
+        return (menu.page() + 1) + "/" + menu.pages();
     }
 
     private int iconAt(int x, int y) {
@@ -176,12 +247,29 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
 
     @Override
     public boolean mouseClicked(double x, double y, int button) {
+        if (!reset.visible || !reset.isMouseOver(x, y)) confirmTicks = 0;
+        if (menu.value(TAB) >= HISTORY && search.isMouseOver(x, y) && button == 1) {
+            search.setValue("");
+            sendSearch();
+            return true;
+        }
+        if (!search.isMouseOver(x, y) && search.isFocused()) {
+            sendSearch();
+            search.setFocused(false);
+        }
         if (!range.isMouseOver(x, y)) commit(range, RANGE);
         if (!amount.isMouseOver(x, y)) commit(amount, AMOUNT);
         int i = iconAt((int) x - leftPos, (int) y - topPos);
         if (i == RESULT && menu.value(OUTPUT_COUNT) > 1 && button <= 1) {
             send(button == 0 ? CYCLE_RECIPE : PREVIOUS_RECIPE);
             return true;
+        }
+        if (i >= VIEW && menu.value(TAB) >= HISTORY) {
+            if (searchPending() || menu.icon(i).isEmpty()) return true;
+            if (menu.value(TAB) == FAVORITES && button == 0 && hasShiftDown()) {
+                send(PIN_BASE + i - VIEW);
+                return true;
+            }
         }
         if (i >= 0) {
             if (button <= 1 && (i < 9 || i >= VIEW && (menu.value(TAB) >= HISTORY || menu.value(MODE) == DIRECTORY))) {
@@ -199,7 +287,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             return true;
         }
         if (menu.value(TAB) != BUFFER && isHovering(8, 45, 162, 72, x, y)) {
-            send(delta > 0 ? PREV : NEXT);
+            if ((delta > 0 && prev.active) || (delta < 0 && next.active)) send(delta > 0 ? PREV : NEXT);
             return true;
         }
         return super.mouseScrolled(x, y, horizontal, delta);
@@ -220,6 +308,11 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (i >= VIEW && menu.value(TAB) >= HISTORY && menu.value(PATTERN_TYPES + i - VIEW) < 0) {
             g.fill(x + 1, y + 1, x + 17, y + 17, 0x805c2020);
             g.drawString(font, "!", x + 2, y + 2, 0xff9999);
+        }
+        if (i >= VIEW && menu.value(TAB) == FAVORITES && menu.pinned(i - VIEW)) {
+            g.fill(x + 11, y + 1, x + 17, y + 6, 0xff664000);
+            g.fill(x + 12, y + 2, x + 16, y + 5, 0xffffce3a);
+            g.fill(x + 13, y + 5, x + 15, y + 8, 0xffffce3a);
         }
         if (hoveredIcon == i) g.fill(x + 1, y + 1, x + 17, y + 17, 0x60ffffff);
     }
@@ -256,7 +349,12 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             case DETAIL -> menu.icon(HEADER).getHoverName();
             default -> title;
         };
-        g.drawString(font, font.plainSubstrByWidth(heading.getString(), 162), 8, 9, 0x343434, false);
+        if (menu.value(TAB) >= HISTORY) {
+            int limit = menu.wide(CAPACITY), used = menu.wide(USED);
+            String value = capacity();
+            g.drawString(font, font.plainSubstrByWidth(value, 61), 110, 9, limit > 0 && used >= limit ? 0x922421 : 0x343434, false);
+            if (menu.icon(VIEW).isEmpty()) g.drawCenteredString(font, text("no_matches"), 89, 76, 0xffffff);
+        } else g.drawString(font, font.plainSubstrByWidth(heading.getString(), 162), 8, 9, 0x343434, false);
         if (menu.value(MODE) != AGGREGATE && menu.icon(VIEW).isEmpty()) g.drawCenteredString(font, text("empty"), 89, 76, 0xffffff);
         if (menu.value(OUTPUT_COUNT) > 1) {
             g.drawCenteredString(font, (menu.value(OUTPUT) + 1) + "/" + menu.value(OUTPUT_COUNT), RESULT_X + 9, 62, 0xffffff);
@@ -264,7 +362,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         g.drawString(font, text("range"), 179, 119, 0x343434, false);
         g.drawString(font, text("amount"), 179, 138, 0x343434, false);
         if (menu.value(TAB) == BUFFER) g.drawString(font, playerInventoryTitle, 8, 124, 0x343434, false);
-        else g.drawCenteredString(font, (menu.value(PAGE) + 1) + "/" + menu.value(PAGES), 51, 123, 0xffffff);
+        else g.drawCenteredString(font, font.plainSubstrByWidth(pageLabel(), 49), 51, 123, 0xffffff);
         g.drawString(font, text("containers", menu.wide(CONTAINERS)), 179, 193, 0x343434, false);
         var missing = menu.icon(MISSING);
         Component status = menu.icon(RESULT).isEmpty() ? text("no_recipe") : missing.isEmpty() ? text("ready") : text("missing", missing.getHoverName());
@@ -291,10 +389,26 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             if (hoveredIcon >= VIEW && menu.value(TAB) >= HISTORY && !stack.isEmpty()) {
                 int field = PATTERN_TYPES + hoveredIcon - VIEW;
                 var name = StationTypes.name(menu.type(field));
-                if (menu.value(field) < 0) lines.add(text("locked", name).copy().withStyle(net.minecraft.ChatFormatting.RED));
+                if (menu.value(field) == Short.MIN_VALUE) lines.add(text("unknown_type").copy().withStyle(net.minecraft.ChatFormatting.RED));
+                else if (menu.value(field) < 0) lines.add(text("locked", name).copy().withStyle(net.minecraft.ChatFormatting.RED));
                 else lines.add(text("pattern_type", name));
-                lines.add(text(menu.value(field) < 0 ? "delete_tip" : "list_tip"));
+                boolean pinned = menu.pinned(hoveredIcon - VIEW);
+                if (!pinned) lines.add(text(menu.value(field) < 0 ? "delete_tip" : "list_tip"));
+                if (menu.value(TAB) == FAVORITES) {
+                    lines.add(text(pinned ? "unpin" : "pin").copy().withStyle(net.minecraft.ChatFormatting.GOLD));
+                    if (pinned) lines.add(text("protected"));
+                }
             }
+        } else if (menu.value(TAB) >= HISTORY && isHovering(8, 6, 99, 14, mouseX, mouseY)) {
+            lines.add(text("search_tip"));
+        } else if (menu.value(TAB) >= HISTORY && isHovering(109, 6, 61, 14, mouseX, mouseY)) {
+            lines.add(text("capacity", capacity()));
+        } else if (filter.visible && filter.isMouseOver(mouseX, mouseY)) {
+            lines.add(text("filter_tip", filterLabel()));
+        } else if (reset.visible && reset.isMouseOver(mouseX, mouseY)) {
+            lines.add(text(!reset.active ? "reset_blocked" : confirmTicks > 0 ? "confirm" : "reset_tip"));
+        } else if (menu.value(TAB) != BUFFER && isHovering(27, 119, 49, 16, mouseX, mouseY)) {
+            lines.add(Component.literal(pageLabel()));
         } else if (hoveredSlot != null && hoveredSlot.index >= UPGRADE && hoveredSlot.index < UPGRADE_END && !hoveredSlot.hasItem()) {
             lines.add(text("upgrade_tip"));
         } else if (menu.value(MODE) == DETAIL && isHovering(8, 6, 162, 15, mouseX, mouseY)) {

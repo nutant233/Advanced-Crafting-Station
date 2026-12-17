@@ -23,7 +23,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 import java.util.ArrayList;
 import java.util.List;
 
-record Pattern(List<ItemStack> grid, ItemStack result, ResourceLocation type, ResourceLocation recipeId) {
+record Pattern(List<ItemStack> grid, ItemStack result, ResourceLocation type, ResourceLocation recipeId, boolean pinned) {
 
     Pattern {
         grid = grid.stream().map(ItemStack::copy).toList();
@@ -92,7 +92,7 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
             setChanged();
         }
     };
-    final List<Pattern> history = new ArrayList<>(), favorites = new ArrayList<>();
+    final PatternLibrary history = new PatternLibrary(), favorites = new PatternLibrary();
     int range = 2, amount = 1, source;
     boolean fluid;
 
@@ -110,28 +110,62 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
         return new StationMenu(id, inv, this);
     }
 
-    void favorite() {
-        remember(favorites, Engine.result(this));
+    boolean favorite() {
+        return favorite(LibraryConfig.favorites());
+    }
+
+    boolean favorite(int limit) {
+        return remember(favorites, Engine.result(this), limit);
+    }
+
+    void togglePin(int index) {
+        if (index < 0 || index >= favorites.size()) return;
+        var pattern = favorites.remove(index);
+        boolean pin = !pattern.pinned();
+        favorites.add(pin ? 0 : firstUnpinned(), new Pattern(pattern.grid(), pattern.result(), pattern.type(), pattern.recipeId(), pin));
+        setChanged();
+    }
+
+    private int firstUnpinned() {
+        int low = 0, high = favorites.size();
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (favorites.get(mid).pinned()) low = mid + 1;
+            else high = mid;
+        }
+        return low;
     }
 
     void craft(Player player, int times, boolean chain) {
         ItemStack output = Engine.result(this);
-        if (!output.isEmpty() && Engine.craft(this, player, times, chain) > 0) remember(history, output);
+        if (!output.isEmpty() && Engine.craft(this, player, times, chain) > 0) remember(history, output, LibraryConfig.history());
     }
 
-    private void remember(List<Pattern> list, ItemStack output) {
-        if (output.isEmpty()) return;
-        ResourceLocation selected = recipeId;
+    // A full favorites library must never evict a player's saved recipe.
+    private boolean remember(PatternLibrary list, ItemStack output, int limit) {
+        if (output.isEmpty()) return true;
+        var selected = recipeId;
         if (selected == null) {
             var choices = Engine.choices(this);
-            if (choices.isEmpty()) return;
+            if (choices.isEmpty()) return true;
             selected = choices.get(0);
         }
-        ResourceLocation id = selected;
-        list.removeIf(pattern -> type.equals(pattern.type()) && java.util.Objects.equals(id, pattern.recipeId()) && pattern.matches(grid));
-        list.add(0, new Pattern(grid, output, type, id));
-        if (list.size() > 64) list.remove(64);
+        boolean favorite = list == favorites;
+
+        Pattern next = new Pattern(grid, output, type, selected, false);
+        int existing = list.indexOfPattern(next);
+        if (existing >= 0) {
+            if (list.get(existing).pinned()) {
+                list.set(existing, new Pattern(grid, output, type, selected, true));
+                setChanged();
+                return true;
+            }
+            list.remove(existing);
+        } else if (favorite && limit > 0 && list.size() >= limit) return false;
+        list.add(favorite ? firstUnpinned() : 0, next);
+        if (!favorite && limit > 0) while (list.size() > limit) list.remove(list.size() - 1);
         setChanged();
+        return true;
     }
 
     private static void saveSelection(CompoundTag tag, ResourceLocation type, ResourceLocation id) {
@@ -157,19 +191,21 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
             ContainerHelper.saveAllItems(entry, stacks, registries);
             entry.put("Result", pattern.result().save(registries));
             saveSelection(entry, pattern.type(), pattern.recipeId());
+            if (pattern.pinned()) entry.putBoolean("Pinned", true);
             list.add(entry);
         }
         return list;
     }
 
-    private static void decode(ListTag list, List<Pattern> library, HolderLookup.Provider registries) {
+    private void decode(ListTag list, List<Pattern> library, HolderLookup.Provider registries) {
         library.clear();
-        for (int i = 0; i < Math.min(64, list.size()); i++) {
+        for (int i = 0; i < list.size(); i++) {
+            if (library == history && LibraryConfig.history() > 0 && library.size() >= LibraryConfig.history()) break;
             CompoundTag entry = list.getCompound(i);
             NonNullList<ItemStack> stacks = NonNullList.withSize(9, ItemStack.EMPTY);
             ContainerHelper.loadAllItems(entry, stacks, registries);
             ItemStack output = ItemStack.parseOptional(registries, entry.getCompound("Result"));
-            if (!output.isEmpty()) library.add(new Pattern(stacks, output, readType(entry), readRecipe(entry)));
+            if (!output.isEmpty()) library.add(new Pattern(stacks, output, readType(entry), readRecipe(entry), library == favorites && entry.getBoolean("Pinned")));
         }
     }
 

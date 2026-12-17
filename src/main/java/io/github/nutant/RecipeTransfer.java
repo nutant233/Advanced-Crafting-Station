@@ -30,7 +30,43 @@ public final class RecipeTransfer {
         }
     }
 
+    private record Search(int menu, String query, long[] names) implements CustomPacketPayload {
+
+        static Search read(FriendlyByteBuf buf) {
+            int menu = buf.readVarInt();
+            String query = buf.readUtf(64);
+            int size = buf.readVarInt();
+            if (size < 0 || size > LibrarySearch.WORDS) throw new IllegalArgumentException("Invalid search mask length");
+            long[] names = new long[size];
+            for (int i = 0; i < size; i++) names[i] = buf.readLong();
+            return new Search(menu, query, names);
+        }
+
+        void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(menu).writeUtf(query, 64).writeLongArray(names);
+        }
+
+        void apply(net.minecraft.world.entity.player.Player player) {
+            if (player == null || player.isSpectator() || !(player.containerMenu instanceof StationMenu current) || current.containerId != menu || !current.stillValid(player)) return;
+            current.librarySearch.update(query, names);
+            current.search(player, query);
+        }
+
+        static final Type<Search> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(StationMod.ID, "search"));
+        static final StreamCodec<FriendlyByteBuf, Search> CODEC = StreamCodec.of((buf, msg) -> msg.write(buf), Search::read);
+
+        @Override
+        public Type<Search> type() {
+            return TYPE;
+        }
+    }
+
+    public static void search(StationMenu menu, String query) {
+        if (query.length() <= 64) PacketDistributor.sendToServer(new Search(menu.containerId, query, LibrarySearch.localNames(query)));
+    }
+
     static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToServer(Search.TYPE, Search.CODEC, (msg, context) -> msg.apply(context.player()));
         event.registrar("1").playToServer(Request.TYPE, Request.CODEC, (msg, context) -> {
             var player = context.player();
             if (!player.isSpectator() && player.containerMenu instanceof StationMenu menu && menu.containerId == msg.menu && menu.stillValid(player)) apply(menu, msg.recipe);
