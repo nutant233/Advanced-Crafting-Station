@@ -1,6 +1,6 @@
 # Crafting recipe search benchmark
 
-Run these commands from the project directory with Java 17 available to Gradle. The benchmark uses a separate `run/benchmark` game directory. The first run is the baseline. The second adds [Fast Recipe Search 26.8.4 for Forge 1.20.1](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search/files/8737025) via `curse.maven:fast-recipe-search-1406509:8737025`.
+Run these commands from the project directory with Java 25 available to Gradle. The benchmark uses a separate `run/benchmark` game directory. The first run is the baseline. The second adds [Fast Recipe Search 26.8.4 for NeoForge 26.1](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search/files/8737017) via `curse.maven:fast-recipe-search-1406509:8737017`.
 
 ```powershell
 .\gradlew.bat -PgameTests -Pbenchmark runGameTestServer -x downloadAssets
@@ -17,9 +17,9 @@ Search the console output for `ACS_BENCH`. The first line reports the active rec
 - `menu_cached`: refresh an unchanged pattern, reusing the menu's candidate list. The preview and stock scan still run.
 - `menu_changed`: swap input positions and refresh, invalidating the candidate list.
 
-## Local results
+## Historical Forge 1.20.1 results
 
-Forge 47.4.21, Java 17, 10,840 crafting recipes including 10,000 generated recipes. Each cell gives the median in microseconds per operation for run 1 and run 2. The first pair ran FRS first, the second ran Forge alone first. All four runs passed 16 tests.
+Forge 47.4.21, Java 25, 10,840 crafting recipes including 10,000 generated recipes. Each cell gives the median in microseconds per operation for run 1 and run 2. The first pair ran FRS first, the second ran Forge alone first. All four runs passed 16 tests.
 
 | Operation | Forge alone | With FRS 26.8.4 |
 |---|---:|---:|

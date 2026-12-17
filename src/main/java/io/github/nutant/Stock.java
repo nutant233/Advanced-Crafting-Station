@@ -5,12 +5,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemHandlerHelper;
-import net.minecraftforge.items.wrapper.PlayerMainInvWrapper;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import net.neoforged.neoforge.items.wrapper.PlayerMainInvWrapper;
 
 import it.unimi.dsi.fastutil.Hash;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -19,28 +19,27 @@ import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Predicate;
 
-import static net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
-import static net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE;
+import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE;
 
 /**
  * One server request. Reservations, including intermediate products, are reversible until commit.
  */
 final class Stock {
 
-    // Keys are private count-one copies. Counts never affect the hash or Forge's capability comparison.
+    // Keys are private count-one copies. Counts never affect the hash or component comparison.
     static final Hash.Strategy<ItemStack> SAME = new Hash.Strategy<>() {
 
         @Override
         public int hashCode(ItemStack stack) {
-            return stack == null ? 0 : 31 * System.identityHashCode(stack.getItem()) + Objects.hashCode(stack.getTag());
+            return stack == null ? 0 : ItemStack.hashItemAndComponents(stack);
         }
 
         @Override
         public boolean equals(ItemStack a, ItemStack b) {
-            return a == b || a != null && b != null && ItemStack.isSameItemSameTags(a, b);
+            return a == b || a != null && b != null && ItemStack.isSameItemSameComponents(a, b);
         }
     };
 
@@ -79,9 +78,8 @@ final class Stock {
         add(station.buffer);
         BlockPos center = station.getBlockPos();
         int r = Math.min(16, station.range);
-        var seen = new ReferenceOpenHashSet<IItemHandler>();
-        var seenTanks = new ReferenceOpenHashSet<IFluidHandler>();
-        seen.add(station.buffer);
+        var seen = new ReferenceOpenHashSet<net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.item.ItemResource>>();
+        var seenTanks = new ReferenceOpenHashSet<net.neoforged.neoforge.transfer.ResourceHandler<net.neoforged.neoforge.transfer.fluid.FluidResource>>();
         if (station.getLevel() instanceof ServerLevel level) {
             for (int x = (center.getX() - r) >> 4; x <= (center.getX() + r) >> 4; x++) {
                 for (int z = (center.getZ() - r) >> 4; z <= (center.getZ() + r) >> 4; z++) {
@@ -91,15 +89,17 @@ final class Stock {
                         BlockPos pos = be.getBlockPos();
                         if (be == station || be.isRemoved() || Math.abs(pos.getX() - center.getX()) > r || Math.abs(pos.getY() - center.getY()) > r || Math.abs(pos.getZ() - center.getZ()) > r)
                             continue;
-                        var items = be.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
-                        var tank = be.getCapability(ForgeCapabilities.FLUID_HANDLER).orElse(null);
+                        var items = level.getCapability(Capabilities.Item.BLOCK, pos, be.getBlockState(), be, null);
+                        var tank = level.getCapability(Capabilities.Fluid.BLOCK, pos, be.getBlockState(), be, null);
                         boolean hasItems = items != null && seen.add(items);
                         boolean hasTank = tank != null && seenTanks.add(tank);
-                        if (hasItems) add(items);
-                        if (hasTank) tanks.add(tank);
+                        var itemView = hasItems ? IItemHandler.of(items) : null;
+                        var fluidView = hasTank ? IFluidHandler.of(tank) : null;
+                        if (hasItems) add(itemView);
+                        if (hasTank) tanks.add(fluidView);
                         if (hasItems || hasTank) {
                             containers++;
-                            if (view != null) view.add(be, hasItems ? items : null, hasTank ? tank : null);
+                            if (view != null) view.add(be, itemView, fluidView);
                         }
                     }
                 }
@@ -202,18 +202,18 @@ final class Stock {
         for (IFluidHandler tank : tanks) {
             FluidStack existing = null;
             for (Drain d : drains) {
-                if (d.tank == tank && d.amount.isFluidEqual(fluid)) {
+                if (d.tank == tank && FluidStack.isSameFluidSameComponents(d.amount, fluid)) {
                     existing = d.amount;
                     break;
                 }
             }
             int reserved = existing == null ? 0 : existing.getAmount();
             int request = reserved + Math.min(Integer.MAX_VALUE - reserved, left);
-            FluidStack found = tank.drain(new FluidStack(fluid, request), SIMULATE);
+            FluidStack found = tank.drain(fluid.copyWithAmount(request), SIMULATE);
             int n = Math.min(left, found.getAmount() - reserved);
-            if (n <= 0 || !found.isFluidEqual(fluid)) continue;
+            if (n <= 0 || !FluidStack.isSameFluidSameComponents(found, fluid)) continue;
             if (existing == null) {
-                drains.add(new Drain(tank, new FluidStack(fluid, n)));
+                drains.add(new Drain(tank, fluid.copyWithAmount(n)));
                 undo.add(drains.top());
                 deltas.add(0);
             } else {
@@ -238,14 +238,14 @@ final class Stock {
                 if (count == 0) continue;
                 ItemStack actual = slot.owner.extractItem(slot.index, count, false);
                 if (!actual.isEmpty()) refunds.add(() -> store(slot.owner.insertItem(slot.index, actual, false)));
-                if (actual.getCount() != count || !ItemStack.isSameItemSameTags(actual, slot.entry.key)) return false;
+                if (actual.getCount() != count || !ItemStack.isSameItemSameComponents(actual, slot.entry.key)) return false;
                 slot.entry.used -= count;
             }
             for (Entry entry : entries) if (entry.used > entry.produced) return false;
             for (Drain d : drains) {
                 FluidStack actual = d.tank.drain(d.amount.copy(), EXECUTE);
                 if (!actual.isEmpty()) refunds.add(() -> d.tank.fill(actual, EXECUTE));
-                if (!actual.isFluidStackIdentical(d.amount)) return false;
+                if (!FluidStack.matches(actual, d.amount)) return false;
             }
             success = true;
         } finally {

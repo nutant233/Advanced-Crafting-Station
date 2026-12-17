@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ICI",
+    "BTB",
+    "IPI"
+  ],
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "C": "minecraft:chest",
+    "B": "minecraft:barrel",
+    "T": "minecraft:crafting_table",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "advancedcraftingstation:station"
+  }
+}

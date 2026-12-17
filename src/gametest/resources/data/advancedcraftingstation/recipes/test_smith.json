@@ -1,1 +1,0 @@
-{"type": "minecraft:smithing_transform", "template": {"item": "minecraft:paper"}, "base": {"item": "minecraft:stone_slab"}, "addition": {"item": "minecraft:flint"}, "result": {"item": "minecraft:diamond"}}

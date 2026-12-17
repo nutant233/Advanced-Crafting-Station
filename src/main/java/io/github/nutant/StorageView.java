@@ -6,8 +6,8 @@ import net.minecraft.world.Nameable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.items.IItemHandler;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.items.IItemHandler;
 
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 
@@ -33,7 +33,7 @@ final class StorageView {
         ItemStack icon = new ItemStack(block);
         if (icon.isEmpty()) icon = new ItemStack(Items.CHEST);
         Component name = be instanceof Nameable named && named.hasCustomName() ? named.getDisplayName() : block.getName();
-        icon.setHoverName(name.copy().append(" [" + pos.toShortString() + "]"));
+        icon.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, name.copy().append(" [" + pos.toShortString() + "]"));
         links.add(new Link(pos, icon));
         if (!pos.equals(selected)) return;
         title = icon;
@@ -50,7 +50,7 @@ final class StorageView {
                 if (fluid.isEmpty()) continue;
                 var bucket = new ItemStack(fluid.getFluid().getBucket());
                 if (bucket.isEmpty()) bucket = new ItemStack(Items.BUCKET);
-                bucket.setHoverName(fluid.getDisplayName().copy().append(" · " + fluid.getAmount() + " mB"));
+                bucket.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, fluid.getHoverName().copy().append(" · " + fluid.getAmount() + " mB"));
                 contents.add(bucket);
             }
         }

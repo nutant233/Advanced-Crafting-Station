@@ -4,25 +4,25 @@ import io.github.nutant.api.StationTypes;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.ContainerHelper;
+import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.items.ItemStackHandler;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.ArrayList;
 import java.util.List;
 
-record Pattern(List<ItemStack> grid, ItemStack result, ResourceLocation type, ResourceLocation recipeId) {
+record Pattern(List<ItemStack> grid, ItemStack result, Identifier type, Identifier recipeId) {
 
     Pattern {
         grid = grid.stream().map(ItemStack::copy).toList();
@@ -37,10 +37,15 @@ record Pattern(List<ItemStack> grid, ItemStack result, ResourceLocation type, Re
 
 public final class StationEntity extends BlockEntity implements MenuProvider {
 
-    ResourceLocation type = StationTypes.CRAFTING;
-    ResourceLocation recipeId;
+    Identifier type = StationTypes.CRAFTING;
+    Identifier recipeId;
     static final int UPGRADE_COUNT = 4;
     final ItemStackHandler upgrade = new ItemStackHandler(UPGRADE_COUNT) {
+
+        @Override
+        public void setSize(int ignored) {
+            super.setSize(UPGRADE_COUNT);
+        }
 
         @Override
         public int getSlotLimit(int slot) {
@@ -59,7 +64,7 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
         }
     };
 
-    boolean unlocked(ResourceLocation id) {
+    boolean unlocked(Identifier id) {
         if (StationTypes.CRAFTING.equals(id)) return true;
         for (int i = 0; i < UPGRADE_COUNT; i++) {
             var stack = upgrade.getStackInSlot(i);
@@ -68,8 +73,8 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
         return false;
     }
 
-    List<ResourceLocation> unlockedTypes() {
-        var types = new ArrayList<ResourceLocation>();
+    List<Identifier> unlockedTypes() {
+        var types = new ArrayList<Identifier>();
         types.add(StationTypes.CRAFTING);
         for (var id : StationTypes.ids()) if (!id.equals(StationTypes.CRAFTING) && unlocked(id)) types.add(id);
         return types;
@@ -85,6 +90,11 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
 
     final NonNullList<ItemStack> grid = NonNullList.withSize(9, ItemStack.EMPTY);
     final ItemStackHandler buffer = new ItemStackHandler(36) {
+
+        @Override
+        public void setSize(int ignored) {
+            super.setSize(36);
+        }
 
         @Override
         protected void onContentsChanged(int slot) {
@@ -120,92 +130,89 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
 
     private void remember(List<Pattern> list, ItemStack output) {
         if (output.isEmpty()) return;
-        ResourceLocation selected = recipeId;
+        Identifier selected = recipeId;
         if (selected == null) {
             var choices = Engine.choices(this);
             if (choices.isEmpty()) return;
             selected = choices.get(0);
         }
-        ResourceLocation id = selected;
+        Identifier id = selected;
         list.removeIf(pattern -> type.equals(pattern.type()) && java.util.Objects.equals(id, pattern.recipeId()) && pattern.matches(grid));
         list.add(0, new Pattern(grid, output, type, id));
         if (list.size() > 64) list.remove(64);
         setChanged();
     }
 
-    private static void saveSelection(CompoundTag tag, ResourceLocation type, ResourceLocation id) {
-        tag.putString("Type", type.toString());
-        if (id != null) tag.putString("Recipe", id.toString());
+    private static void saveSelection(ValueOutput out, Identifier type, Identifier recipe) {
+        out.store("Type", Identifier.CODEC, type);
+        if (recipe != null) out.store("Recipe", Identifier.CODEC, recipe);
     }
 
-    private static ResourceLocation readType(CompoundTag tag) {
-        var id = ResourceLocation.tryParse(tag.getString("Type"));
-        return id == null ? StationTypes.CRAFTING : id;
-    }
-
-    private static ResourceLocation readRecipe(CompoundTag tag) {
-        return tag.contains("Recipe") ? ResourceLocation.tryParse(tag.getString("Recipe")) : null;
-    }
-
-    private static ListTag encode(List<Pattern> library) {
-        ListTag list = new ListTag();
+    private static void encode(ValueOutput.ValueOutputList list, List<Pattern> library) {
         for (Pattern pattern : library) {
-            CompoundTag entry = new CompoundTag();
+            var entry = list.addChild();
             NonNullList<ItemStack> stacks = NonNullList.create();
             stacks.addAll(pattern.grid());
             ContainerHelper.saveAllItems(entry, stacks);
-            entry.put("Result", pattern.result().save(new CompoundTag()));
+            entry.store("Result", ItemStack.CODEC, pattern.result());
             saveSelection(entry, pattern.type(), pattern.recipeId());
-            list.add(entry);
         }
-        return list;
     }
 
-    private static void decode(ListTag list, List<Pattern> library) {
+    private static void decode(ValueInput.ValueInputList list, List<Pattern> library) {
         library.clear();
-        for (int i = 0; i < Math.min(64, list.size()); i++) {
-            CompoundTag entry = list.getCompound(i);
-            NonNullList<ItemStack> stacks = NonNullList.withSize(9, ItemStack.EMPTY);
+        for (var entry : list) {
+            if (library.size() >= 64) break;
+            var result = entry.read("Result", ItemStack.CODEC).orElse(ItemStack.EMPTY);
+            if (result.isEmpty()) continue;
+            var stacks = NonNullList.withSize(9, ItemStack.EMPTY);
             ContainerHelper.loadAllItems(entry, stacks);
-            ItemStack output = ItemStack.of(entry.getCompound("Result"));
-            if (!output.isEmpty()) library.add(new Pattern(stacks, output, readType(entry), readRecipe(entry)));
+            library.add(new Pattern(stacks, result, entry.read("Type", Identifier.CODEC).orElse(StationTypes.CRAFTING), entry.read("Recipe", Identifier.CODEC).orElse(null)));
         }
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        ContainerHelper.saveAllItems(tag, grid);
-        saveSelection(tag, type, recipeId);
-        tag.put("Upgrades", upgrade.serializeNBT());
-        tag.put("Buffer", buffer.serializeNBT());
-        tag.put("History", encode(history));
-        tag.put("Favorites", encode(favorites));
-        tag.putInt("Range", range);
-        tag.putInt("Amount", amount);
-        tag.putInt("Source", source);
-        tag.putBoolean("Fluid", fluid);
+    protected void saveAdditional(ValueOutput out) {
+        super.saveAdditional(out);
+        ContainerHelper.saveAllItems(out, grid);
+        saveSelection(out, type, recipeId);
+        upgrade.serialize(out.child("Upgrades"));
+        buffer.serialize(out.child("Buffer"));
+        encode(out.childrenList("History"), history);
+        encode(out.childrenList("Favorites"), favorites);
+        out.putInt("Range", range);
+        out.putInt("Amount", amount);
+        out.putInt("Source", source);
+        out.putBoolean("Fluid", fluid);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
-        CompoundTag upgrades = tag.getCompound("Upgrades");
-        upgrades.putInt("Size", UPGRADE_COUNT);
-        upgrade.deserializeNBT(upgrades);
+    protected void loadAdditional(ValueInput in) {
+        super.loadAdditional(in);
+        upgrade.deserialize(in.childOrEmpty("Upgrades"));
+        buffer.deserialize(in.childOrEmpty("Buffer"));
         grid.clear();
-        ContainerHelper.loadAllItems(tag, grid);
-        type = readType(tag);
-        recipeId = readRecipe(tag);
+        ContainerHelper.loadAllItems(in, grid);
+        type = in.read("Type", Identifier.CODEC).orElse(StationTypes.CRAFTING);
+        recipeId = in.read("Recipe", Identifier.CODEC).orElse(null);
         validateType();
-        CompoundTag stored = tag.getCompound("Buffer");
-        stored.putInt("Size", 36);
-        buffer.deserializeNBT(stored);
-        decode(tag.getList("History", Tag.TAG_COMPOUND), history);
-        decode(tag.getList("Favorites", Tag.TAG_COMPOUND), favorites);
-        range = Mth.clamp(tag.getInt("Range"), 1, 16);
-        amount = Mth.clamp(tag.getInt("Amount"), 1, 4096);
-        source = Mth.clamp(tag.getInt("Source"), 0, 2);
-        fluid = tag.getBoolean("Fluid");
+        decode(in.childrenListOrEmpty("History"), history);
+        decode(in.childrenListOrEmpty("Favorites"), favorites);
+        range = Mth.clamp(in.getIntOr("Range", 2), 1, 16);
+        amount = Mth.clamp(in.getIntOr("Amount", 1), 1, 4096);
+        source = Mth.clamp(in.getIntOr("Source", 0), 0, 2);
+        fluid = in.getBooleanOr("Fluid", false);
+    }
+
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        if (level == null || level.isClientSide()) return;
+        drop(pos, upgrade);
+        drop(pos, buffer);
+    }
+
+    private void drop(BlockPos pos, ItemStackHandler handler) {
+        for (int i = 0; i < handler.getSlots(); i++) Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), handler.extractItem(i, Integer.MAX_VALUE, false));
     }
 }

@@ -4,15 +4,15 @@ import io.github.nutant.api.StationTypes;
 
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.*;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.ItemStackHandler;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 
 import java.util.List;
 
@@ -50,7 +50,7 @@ public final class StationMenu extends AbstractContainerMenu {
         super(StationMod.MENU.get(), id);
         owner = inventory.player;
         this.station = station;
-        var buffer = owner.level().isClientSide ? new ItemStackHandler(SIZE) : station.buffer;
+        var buffer = owner.level().isClientSide() ? new ItemStackHandler(SIZE) : station.buffer;
         for (int i = 0; i < SIZE; i++) {
             addSlot(new SlotItemHandler(buffer, i, 9 + i % 9 * 18, 46 + i / 9 * 18) {
 
@@ -94,7 +94,7 @@ public final class StationMenu extends AbstractContainerMenu {
             });
         }
         // Keep the original ghost indices stable; upgrade slots follow all ghost slots.
-        var upgrade = owner.level().isClientSide ? new ItemStackHandler(StationEntity.UPGRADE_COUNT) : station.upgrade;
+        var upgrade = owner.level().isClientSide() ? new ItemStackHandler(StationEntity.UPGRADE_COUNT) : station.upgrade;
         for (int i = 0; i < StationEntity.UPGRADE_COUNT; i++) addSlot(new SlotItemHandler(upgrade, i, UPGRADE_X + 18 * i + 1, UPGRADE_Y + 1) {
 
             @Override
@@ -113,7 +113,7 @@ public final class StationMenu extends AbstractContainerMenu {
             }
         });
         addDataSlots(data);
-        if (!owner.level().isClientSide) refresh();
+        if (!owner.level().isClientSide()) refresh();
     }
 
     public StationEntity station() {
@@ -151,30 +151,30 @@ public final class StationMenu extends AbstractContainerMenu {
     }
 
     // Signed one-based type indices: a negative value marks a locked pattern.
-    private static int encodeType(ResourceLocation type) {
+    private static int encodeType(Identifier type) {
         return StationTypes.ids().indexOf(type) + 1;
     }
 
-    ResourceLocation type(int field) {
+    Identifier type(int field) {
         int index = Math.abs(value(field)) - 1;
         var types = StationTypes.ids();
         return index >= 0 && index < types.size() ? types.get(index) : StationTypes.CRAFTING;
     }
 
-    static int inputs(ResourceLocation type) {
+    static int inputs(Identifier type) {
         if (StationTypes.STONECUTTING.equals(type)) return 1;
         if (StationTypes.SMITHING.equals(type)) return 3;
         return 9;
     }
 
-    private List<ResourceLocation> unlocked = List.of(StationTypes.CRAFTING);
+    private List<Identifier> unlocked = List.of(StationTypes.CRAFTING);
 
-    private List<ResourceLocation> workbenchChoices = List.of();
+    private List<Identifier> workbenchChoices = List.of();
     private long recheckChoices;
 
     // Inventory refreshes do not normally change the matching workbench recipes.
     // Reuse the previous ghost grid and periodically recheck for data pack changes.
-    private List<ResourceLocation> displayedChoices() {
+    private List<Identifier> displayedChoices() {
         if (!StationTypes.CRAFTING.equals(station.type)) {
             recheckChoices = 0;
             return Engine.choices(station);
@@ -190,7 +190,7 @@ public final class StationMenu extends AbstractContainerMenu {
     }
 
     public void refresh() {
-        if (owner.level().isClientSide || !stillValid(owner)) return;
+        if (owner.level().isClientSide() || !stillValid(owner)) return;
         storage = value(MODE) == AGGREGATE ? null : new StorageView(selected);
         preview = Engine.preview(station, owner, storage);
         if (storage != null) {
@@ -245,13 +245,13 @@ public final class StationMenu extends AbstractContainerMenu {
 
     @Override
     public void broadcastChanges() {
-        if (!owner.level().isClientSide && owner.level().getGameTime() >= nextPreview) refresh();
+        if (!owner.level().isClientSide() && owner.level().getGameTime() >= nextPreview) refresh();
         super.broadcastChanges();
     }
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
-        if (player != owner || player.level().isClientSide || !stillValid(player)) return false;
+        if (player != owner || player.level().isClientSide() || !stillValid(player)) return false;
         id &= 255;
         if (id == BROWSE && value(TAB) == MATERIALS) {
             int mode = value(MODE);
@@ -317,13 +317,13 @@ public final class StationMenu extends AbstractContainerMenu {
     }
 
     @Override
-    public void clicked(int slot, int button, ClickType type, Player player) {
+    public void clicked(int slot, int button, ContainerInput type, Player player) {
         if (slot < SIZE * 2 || slot >= UPGRADE && slot < UPGRADE_END) {
             if (slot < 0 || slot >= SIZE || value(TAB) == BUFFER) super.clicked(slot, button, type, player);
-            if (!player.level().isClientSide && (slot >= UPGRADE && slot < UPGRADE_END || type == ClickType.QUICK_MOVE || type == ClickType.QUICK_CRAFT)) refresh();
+            if (!player.level().isClientSide() && (slot >= UPGRADE && slot < UPGRADE_END || type == ContainerInput.QUICK_MOVE || type == ContainerInput.QUICK_CRAFT)) refresh();
             return;
         }
-        if (player != owner || player.level().isClientSide || !stillValid(player) || type != ClickType.PICKUP || button < 0 || button > 1)
+        if (player != owner || player.level().isClientSide() || !stillValid(player) || type != ContainerInput.PICKUP || button < 0 || button > 1)
             return;
         int i = slot - SIZE * 2;
         if (i < 9) {
@@ -346,7 +346,7 @@ public final class StationMenu extends AbstractContainerMenu {
             else {
                 var pattern = patterns().get(n);
                 if (!station.unlocked(pattern.type())) {
-                    player.displayClientMessage(Component.translatable("gui.advancedcraftingstation.locked", StationTypes.name(pattern.type())), true);
+                    player.sendOverlayMessage(Component.translatable("gui.advancedcraftingstation.locked", StationTypes.name(pattern.type())));
                     refresh();
                     return;
                 }
@@ -386,7 +386,7 @@ public final class StationMenu extends AbstractContainerMenu {
         if (stack.isEmpty()) slot.set(ItemStack.EMPTY);
         else slot.setChanged();
         slot.onTake(player, stack);
-        if (!player.level().isClientSide) station.setChanged();
+        if (!player.level().isClientSide()) station.setChanged();
         // Stop vanilla's repeat loop from moving the rest of a stack to the buffer.
         return install && !stack.isEmpty() ? ItemStack.EMPTY : before;
     }

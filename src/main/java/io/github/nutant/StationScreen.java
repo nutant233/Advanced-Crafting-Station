@@ -2,7 +2,7 @@ package io.github.nutant;
 
 import io.github.nutant.api.StationTypes;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -10,7 +10,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 
 import org.lwjgl.glfw.GLFW;
 
@@ -33,9 +33,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     private int hoveredIcon;
 
     public StationScreen(StationMenu menu, Inventory inventory, Component title) {
-        super(menu, inventory, title);
-        imageWidth = 314;
-        imageHeight = 220;
+        super(menu, inventory, title, 314, 220);
     }
 
     private static Component text(String key, Object... args) {
@@ -93,6 +91,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             tabs[i] = button(8 + i * 41, 23, 40, text(TABS[i]), () -> send(tab));
         }
         typeButton = button(252, 5, 56, Component.empty(), () -> send(CYCLE_TYPE));
+        typeButton.setTooltip(Tooltip.create(text("switch_type")));
         previousOutput = button(246, 41, 17, Component.literal("<"), () -> send(PREVIOUS_RECIPE));
         nextOutput = button(287, 41, 17, Component.literal(">"), () -> send(CYCLE_RECIPE));
         previousOutput.setTooltip(Tooltip.create(text("previous_output")));
@@ -117,7 +116,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         int tab = menu.value(TAB);
         typeButton.setMessage(StationTypes.name(menu.type(TYPE)));
         boolean canSwitch = menu.value(TYPE_COUNT) > 1;
-        if (typeButton.active != canSwitch || typeButton.getTooltip() == null) {
+        if (typeButton.active != canSwitch) {
             typeButton.active = canSwitch;
             typeButton.setTooltip(Tooltip.create(text(canSwitch ? "switch_type" : "upgrade_tip")));
         }
@@ -144,13 +143,13 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
-        range.tick();
-        amount.tick();
+
         updateControls();
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        int key = event.key();
         if (range.isFocused() || amount.isFocused()) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
                 commit(range, RANGE);
@@ -158,11 +157,11 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
                 return true;
             }
             if (key != GLFW.GLFW_KEY_ESCAPE) {
-                (range.isFocused() ? range : amount).keyPressed(key, scanCode, modifiers);
+                (range.isFocused() ? range : amount).keyPressed(event);
                 return true;
             }
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     private int iconAt(int x, int y) {
@@ -177,7 +176,9 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     }
 
     @Override
-    public boolean mouseClicked(double x, double y, int button) {
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
+        double x = event.x(), y = event.y();
+        int button = event.button();
         if (!range.isMouseOver(x, y)) commit(range, RANGE);
         if (!amount.isMouseOver(x, y)) commit(amount, AMOUNT);
         int i = iconAt((int) x - leftPos, (int) y - topPos);
@@ -187,15 +188,15 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         }
         if (i >= 0) {
             if (button <= 1 && (i < 9 || i >= VIEW && (menu.value(TAB) >= HISTORY || menu.value(MODE) == DIRECTORY))) {
-                minecraft.gameMode.handleInventoryMouseClick(menu.containerId, SIZE * 2 + i, button, ClickType.PICKUP, minecraft.player);
+                minecraft.gameMode.handleContainerInput(menu.containerId, SIZE * 2 + i, button, ContainerInput.PICKUP, minecraft.player);
             }
             return true;
         }
-        return super.mouseClicked(x, y, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double delta) {
+    public boolean mouseScrolled(double x, double y, double horizontal, double delta) {
         if (menu.value(OUTPUT_COUNT) > 1 && isHovering(RESULT_X, RESULT_Y, 18, 18, x, y)) {
             send(delta > 0 ? PREVIOUS_RECIPE : CYCLE_RECIPE);
             return true;
@@ -204,33 +205,34 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             send(delta > 0 ? PREV : NEXT);
             return true;
         }
-        return super.mouseScrolled(x, y, delta);
+        return super.mouseScrolled(x, y, horizontal, delta);
     }
 
-    private void cell(GuiGraphics g, int x, int y, int i) {
+    private void cell(GuiGraphicsExtractor g, int x, int y, int i) {
         g.fill(x, y, x + 18, y + 18, 0xffededed);
         g.fill(x, y, x + 17, y + 17, 0xff404040);
         g.fill(x + 1, y + 1, x + 17, y + 17, 0xff898989);
         if (i < 0) return;
         var stack = menu.icon(i);
         if (!stack.isEmpty()) {
-            g.renderItem(stack, x + 1, y + 1);
+            g.item(stack, x + 1, y + 1);
             int count = menu.count(i);
             String label = count >= 1000000 ? count / 1000000 + "M" : count >= 1000 ? count / 1000 + "k" : Integer.toString(count);
-            g.renderItemDecorations(font, stack, x + 1, y + 1, count > 1 ? label : null);
+            g.itemDecorations(font, stack, x + 1, y + 1, count > 1 ? label : null);
         }
         if (i >= VIEW && menu.value(TAB) >= HISTORY && menu.value(PATTERN_TYPES + i - VIEW) < 0) {
             g.fill(x + 1, y + 1, x + 17, y + 17, 0x805c2020);
-            g.drawString(font, "!", x + 2, y + 2, 0xff9999);
+            g.text(font, "!", x + 2, y + 2, 0xffff9999);
         }
         if (hoveredIcon == i) g.fill(x + 1, y + 1, x + 17, y + 17, 0x60ffffff);
     }
 
     @Override
-    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
+    public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(g, mouseX, mouseY, partialTick);
         hoveredIcon = iconAt(mouseX - leftPos, mouseY - topPos);
-        g.pose().pushPose();
-        g.pose().translate(leftPos, topPos, 0);
+        g.pose().pushMatrix();
+        g.pose().translate(leftPos, topPos);
         g.fill(0, 0, imageWidth, imageHeight, 0xff171717);
         g.fill(1, 1, imageWidth - 1, imageHeight - 1, 0xff555555);
         g.fill(1, 1, imageWidth - 3, imageHeight - 3, 0xffffffff);
@@ -243,41 +245,39 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         for (int i = 0; i < StationEntity.UPGRADE_COUNT; i++) {
             int x = UPGRADE_X + 18 * i;
             cell(g, x, UPGRADE_Y, -1);
-            if (!menu.getSlot(UPGRADE + i).hasItem()) g.drawCenteredString(font, "+", x + 9, UPGRADE_Y + 5, 0xffffff);
+            if (!menu.getSlot(UPGRADE + i).hasItem()) g.centeredText(font, "+", x + 9, UPGRADE_Y + 5, 0xffffffff);
         }
         int inputs = inputs(menu.type(TYPE));
         for (int i = 0; i < inputs; i++) cell(g, GRID_X + i % 3 * 18, GRID_Y + i / 3 * 18, i);
         cell(g, RESULT_X, RESULT_Y, RESULT);
-        g.pose().popPose();
+        g.pose().popMatrix();
     }
 
     @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         Component heading = switch (menu.value(MODE)) {
             case DIRECTORY -> text("containers", menu.wide(CONTAINERS));
             case DETAIL -> menu.icon(HEADER).getHoverName();
             default -> title;
         };
-        g.drawString(font, font.plainSubstrByWidth(heading.getString(), 162), 8, 9, 0x343434, false);
-        if (menu.value(MODE) != AGGREGATE && menu.icon(VIEW).isEmpty()) g.drawCenteredString(font, text("empty"), 89, 76, 0xffffff);
+        g.text(font, font.plainSubstrByWidth(heading.getString(), 162), 8, 9, 0xff343434, false);
+        if (menu.value(MODE) != AGGREGATE && menu.icon(VIEW).isEmpty()) g.centeredText(font, text("empty"), 89, 76, 0xffffffff);
         if (menu.value(OUTPUT_COUNT) > 1) {
-            g.drawCenteredString(font, (menu.value(OUTPUT) + 1) + "/" + menu.value(OUTPUT_COUNT), RESULT_X + 9, 62, 0xffffff);
-        } else g.drawString(font, "→", 245, 45, 0x343434, false);
-        g.drawString(font, text("range"), 179, 119, 0x343434, false);
-        g.drawString(font, text("amount"), 179, 138, 0x343434, false);
-        if (menu.value(TAB) == BUFFER) g.drawString(font, playerInventoryTitle, 8, 124, 0x343434, false);
-        else g.drawCenteredString(font, (menu.value(PAGE) + 1) + "/" + menu.value(PAGES), 51, 123, 0xffffff);
-        g.drawString(font, text("containers", menu.wide(CONTAINERS)), 179, 193, 0x343434, false);
+            g.centeredText(font, (menu.value(OUTPUT) + 1) + "/" + menu.value(OUTPUT_COUNT), RESULT_X + 9, 62, 0xffffffff);
+        } else g.text(font, "→", 245, 45, 0xff343434, false);
+        g.text(font, text("range"), 179, 119, 0xff343434, false);
+        g.text(font, text("amount"), 179, 138, 0xff343434, false);
+        if (menu.value(TAB) == BUFFER) g.text(font, playerInventoryTitle, 8, 124, 0xff343434, false);
+        else g.centeredText(font, (menu.value(PAGE) + 1) + "/" + menu.value(PAGES), 51, 123, 0xffffffff);
+        g.text(font, text("containers", menu.wide(CONTAINERS)), 179, 193, 0xff343434, false);
         var missing = menu.icon(MISSING);
         Component status = menu.icon(RESULT).isEmpty() ? text("no_recipe") : missing.isEmpty() ? text("ready") : text("missing", missing.getHoverName());
-        g.drawString(font, font.plainSubstrByWidth(status.getString(), 128), 179, 204, missing.isEmpty() ? 0x343434 : 0x922421, false);
+        g.text(font, font.plainSubstrByWidth(status.getString(), 128), 179, 204, missing.isEmpty() ? 0xff343434 : 0xff922421, false);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-        super.render(g, mouseX, mouseY, partialTick);
-        renderTooltip(g, mouseX, mouseY);
+    protected void extractTooltip(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        super.extractTooltip(g, mouseX, mouseY);
         List<Component> lines = new ArrayList<>();
         if (hoveredIcon >= 0) {
             var stack = menu.icon(hoveredIcon);
@@ -307,6 +307,6 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
                 lines.add(text("missing", menu.icon(i).getHoverName()).copy().append(" × " + menu.count(i)));
             }
         }
-        if (!lines.isEmpty()) g.renderComponentTooltip(font, lines, mouseX, mouseY);
+        if (!lines.isEmpty()) g.setComponentTooltipForNextFrame(font, lines, mouseX, mouseY);
     }
 }

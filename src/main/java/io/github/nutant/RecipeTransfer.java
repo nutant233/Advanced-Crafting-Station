@@ -4,85 +4,69 @@ import io.github.nutant.api.StationTypes;
 
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
-import net.minecraftforge.common.crafting.IShapedRecipe;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.simple.SimpleChannel;
-
-import io.netty.buffer.Unpooled;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 public final class RecipeTransfer {
 
-    private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(StationMod.ID, "transfer"), () -> "1", "1"::equals, "1"::equals);
+    private record Request(int menu, Identifier recipe) implements CustomPacketPayload {
 
-    private record Request(int menu, ResourceLocation recipe) {}
+        static final Type<Request> TYPE = new Type<>(Identifier.fromNamespaceAndPath(StationMod.ID, "transfer"));
+        static final StreamCodec<FriendlyByteBuf, Request> CODEC = StreamCodec.of(
+                (buf, msg) -> buf.writeVarInt(msg.menu).writeIdentifier(msg.recipe),
+                buf -> new Request(buf.readVarInt(), buf.readIdentifier()));
 
-    static void register() {
-        CHANNEL.messageBuilder(Request.class, 0, NetworkDirection.PLAY_TO_SERVER)
-                .encoder((msg, buf) -> buf.writeVarInt(msg.menu).writeResourceLocation(msg.recipe))
-                .decoder(buf -> new Request(buf.readVarInt(), buf.readResourceLocation()))
-                .consumerMainThread((msg, context) -> {
-                    var player = context.get().getSender();
-                    if (player != null && !player.isSpectator() && player.containerMenu instanceof StationMenu menu && menu.containerId == msg.menu && menu.stillValid(player)) apply(menu, msg.recipe);
-                }).add();
+        @Override
+        public Type<Request> type() {
+            return TYPE;
+        }
     }
 
-    public static void send(StationMenu menu, ResourceLocation recipeId) {
-        if (recipeId != null) CHANNEL.sendToServer(new Request(menu.containerId, recipeId));
+    static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("1").playToServer(Request.TYPE, Request.CODEC, (msg, context) -> {
+            var player = context.player();
+            if (!player.isSpectator() && player.containerMenu instanceof StationMenu menu && menu.containerId == msg.menu && menu.stillValid(player)) apply(menu, msg.recipe);
+        });
     }
 
-    public static ResourceLocation typeOf(Recipe<?> recipe) {
-        if (recipe instanceof CraftingRecipe && !recipe.isSpecial() && recipe.canCraftInDimensions(3, 3)) return StationTypes.CRAFTING;
+    public static void send(StationMenu menu, Identifier recipeId) {
+        if (recipeId != null) ClientPacketDistributor.sendToServer(new Request(menu.containerId, recipeId));
+    }
+
+    public static Identifier typeOf(Recipe<?> recipe) {
+        if (recipe instanceof CraftingRecipe && !recipe.isSpecial()) return StationTypes.CRAFTING;
         if (recipe instanceof StonecutterRecipe) return StationTypes.STONECUTTING;
-        if (recipe instanceof SmithingRecipe && (recipe.getSerializer() == RecipeSerializer.SMITHING_TRANSFORM || recipe.getSerializer() == RecipeSerializer.SMITHING_TRIM)) return StationTypes.SMITHING;
+        if (recipe instanceof SmithingTransformRecipe || recipe instanceof SmithingTrimRecipe) return StationTypes.SMITHING;
         return null;
     }
 
-    // In 1.20.1 vanilla smithing recipes expose predicates, not their three ingredient lists.
-    // Both vanilla codecs write template, base and addition first, in that order.
-    private static NonNullList<Ingredient> ingredients(Recipe<?> recipe) {
-        if (recipe instanceof SmithingTransformRecipe transform) return smithingInputs(RecipeSerializer.SMITHING_TRANSFORM, transform);
-        if (recipe instanceof SmithingTrimRecipe trim) return smithingInputs(RecipeSerializer.SMITHING_TRIM, trim);
-        return recipe.getIngredients();
-    }
-
-    private static <T extends Recipe<?>> NonNullList<Ingredient> smithingInputs(RecipeSerializer<T> serializer, T recipe) {
-        var buf = new FriendlyByteBuf(Unpooled.buffer());
-        try {
-            serializer.toNetwork(buf, recipe);
-            var result = NonNullList.<Ingredient>create();
-            for (int i = 0; i < 3; i++) result.add(Ingredient.fromNetwork(buf));
-            return result;
-        } finally {
-            buf.release();
-        }
-    }
-
-    static boolean apply(StationMenu menu, ResourceLocation id) {
+    static boolean apply(StationMenu menu, Identifier id) {
         var station = menu.station();
         var level = station.getLevel();
-        if (level == null || level.isClientSide) return false;
-        var recipe = level.getRecipeManager().byKey(id).orElse(null);
+        if (level == null || level.isClientSide()) return false;
+        var recipe = ((net.minecraft.server.level.ServerLevel) level).recipeAccess().byKey(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id)).map(RecipeHolder::value).orElse(null);
         if (recipe == null) return false;
-        ResourceLocation type = typeOf(recipe);
+        Identifier type = typeOf(recipe);
         if (type == null || !station.unlocked(type)) return false;
-        var ingredients = ingredients(recipe);
-        int width = recipe instanceof IShapedRecipe<?> shaped ? shaped.getRecipeWidth() : 3;
+        var placement = recipe.placementInfo();
+        var ingredients = placement.slotsToIngredientIndex();
+        int width = recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : 3;
         if (width < 1 || width > 3 || ingredients.isEmpty() || ingredients.size() > width * 3) return false;
         var items = NonNullList.withSize(9, ItemStack.EMPTY);
         for (int i = 0; i < ingredients.size(); i++) {
-            var ingredient = ingredients.get(i);
-            if (ingredient.isEmpty()) continue;
-            var options = ingredient.getItems();
-            if (options.length == 0) return false;
-            items.set(i / width * 3 + i % width, options[0].copyWithCount(1));
+            int slot = ingredients.getInt(i);
+            if (slot == PlacementInfo.EMPTY_SLOT) continue;
+            var ingredient = placement.ingredients().get(slot);
+            var option = ingredient.items().map(ItemStack::new).filter(ingredient).findFirst();
+            if (option.isEmpty()) return false;
+            items.set(i / width * 3 + i % width, option.get());
         }
-        var test = new TransientCraftingContainer(menu, 3, 3, items);
+        var test = Engine.grid(items);
         var matches = StationTypes.find(type, level, test, id);
         if (matches.isEmpty() || !matches.get(0).matches(level, test) || matches.get(0).assemble(level, test).isEmpty()) return false;
         station.type = type;

@@ -1,19 +1,38 @@
-buildscript {
-    repositories {
-        mavenCentral()
-        maven { url = 'https://maven.minecraftforge.net/' }
-    }
-    dependencies {
-        classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54'
-        classpath 'commons-codec:commons-codec:1.15'
-        classpath 'org.slf4j:slf4j-api:1.7.36'
-    }
-}
 plugins {
+    id 'java-library'
     id 'com.diffplug.spotless' version '8.4.0'
+    id 'net.neoforged.moddev' version '2.0.150'
 }
-apply plugin: 'net.minecraftforge.gradle'
 group = 'io.github.nutant'
+version = '26.1-26.12.1-neoforge'
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+neoForge {
+    version = '26.1.0.19-beta'
+    runs {
+        client { client() }
+        server { server() }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'station.expectedFrs',project.hasProperty('withFrs').toString()
+            systemProperty 'neoforge.enabledGameTestNamespaces','advancedcraftingstation'
+        }
+    }
+    mods { advancedcraftingstation { sourceSet(sourceSets.main) } }
+}
+if (!project.hasProperty('coreOnly')) {
+    apply from: 'compat.gradle'
+} else {
+    sourceSets.main.java.exclude 'io/github/nutant/compat/**'
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '500']
+}
+jar { manifest.attributes('Implementation-Version': project.version) }
+if (project.hasProperty('gameTests')) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
 
 spotless {
     encoding 'UTF-8'
@@ -25,44 +44,6 @@ spotless {
         endWithNewline()
         eclipse('4.31').configFile(file('gradle/spotless/spotless.eclipseformat.xml'))
     }
-}
-version = '1.20.1-26.12.1-forge'
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-minecraft {
-    mappings channel: 'official', version: '1.20.1'
-    runs {
-        configureEach {
-            workingDirectory project.file('run')
-            mods { advancedcraftingstation { source sourceSets.main } }
-        }
-        client {}
-        gameTestServer {
-            property 'forge.enabledGameTestNamespaces', 'advancedcraftingstation'
-            if (project.hasProperty('benchmark')) {
-                property 'station.expectedFrs', project.hasProperty('withFrs').toString()
-                workingDirectory project.file('run/benchmark')
-                if (project.hasProperty('withFrs')) {
-                    property 'mixin.env.remapRefMap', 'true'
-                    property 'mixin.env.refMapRemappingFile', project.file('build/createSrgToMcp/output.srg').absolutePath
-                }
-            }
-        }
-    }
-}
-dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.21' }
-if (project.hasProperty('coreOnly')) {
-    sourceSets.main.java.exclude 'io/github/nutant/compat/**'
-} else {
-    apply from: 'compat.gradle'
-}
-tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
-jar {
-    manifest.attributes('Implementation-Version': project.version)
-    finalizedBy 'reobfJar'
-}
-if (project.hasProperty('gameTests')) {
-    sourceSets.main.java.srcDir 'src/gametest/java'
-    sourceSets.main.resources.srcDir 'src/gametest/resources'
 }
 if (project.hasProperty('benchmark')) {
     if (!project.hasProperty('gameTests')) throw new GradleException('Benchmark requires -PgameTests')
