@@ -1,0 +1,27 @@
+// Opt in only. Never add the generated recipes or the FRS jar to a normal build.
+if (project.hasProperty('withFrs')) {
+    repositories {
+        flatDir { dirs '.gradle'; content { includeGroup 'curse.maven' } }
+        maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
+    }
+    dependencies { runtimeOnly fg.deobf('curse.maven:fast-recipe-search-1406509:8737025') }
+}
+sourceSets.main.java.srcDir 'src/benchmark/java'
+def extra = (findProperty('recipeCount') ?: '10000') as int
+if (extra < 0 || extra > 50000) throw new GradleException('recipeCount must be between 0 and 50000')
+def generate = tasks.register('generateBenchmarkRecipes') {
+    inputs.property 'extra', extra
+    def output = layout.buildDirectory.dir("generated/bench-${extra}")
+    outputs.dir output
+    doLast {
+        def dir = output.get().dir('data/advancedcraftingstation/recipes').asFile
+        dir.mkdirs()
+        def inputs = ['stone','dirt','sand','cobblestone','glass','gravel','oak_log','brick','flint','coal','iron_ingot','paper','apple','copper_ingot','diamond','gold_ingot']
+        extra.times { i ->
+            def key = [:]
+            'ABCD'.eachWithIndex { c, j -> key[c] = [item: 'minecraft:' + inputs[(i >> (4*j)) & 15]] }
+            new File(dir, "bench_${i}.json").text = groovy.json.JsonOutput.toJson([type:'minecraft:crafting_shaped', pattern:['AB','CD'],key:key,result:[item:'minecraft:clay_ball']])
+        }
+    }
+}
+sourceSets.main.resources.srcDir generate

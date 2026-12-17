@@ -1,0 +1,70 @@
+buildscript {
+    repositories {
+        mavenCentral()
+        maven { url = 'https://maven.minecraftforge.net/' }
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54'
+        classpath 'commons-codec:commons-codec:1.15'
+        classpath 'org.slf4j:slf4j-api:1.7.36'
+    }
+}
+plugins {
+    id 'com.diffplug.spotless' version '8.4.0'
+}
+apply plugin: 'net.minecraftforge.gradle'
+group = 'io.github.nutant'
+
+spotless {
+    encoding 'UTF-8'
+    java {
+        target 'src/main/java/**/*.java', 'src/gametest/java/**/*.java', 'src/benchmark/java/**/*.java'
+        toggleOffOn()
+        importOrderFile file('gradle/spotless/spotless.importorder')
+        removeUnusedImports 'cleanthat-javaparser-unnecessaryimport'
+        endWithNewline()
+        eclipse('4.31').configFile(file('gradle/spotless/spotless.eclipseformat.xml'))
+    }
+}
+version = '1.20.1-forge-26.12.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            mods { advancedcraftingstation { source sourceSets.main } }
+        }
+        client {}
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', 'advancedcraftingstation'
+            if (project.hasProperty('benchmark')) {
+                property 'station.expectedFrs', project.hasProperty('withFrs').toString()
+                workingDirectory project.file('run/benchmark')
+                if (project.hasProperty('withFrs')) {
+                    property 'mixin.env.remapRefMap', 'true'
+                    property 'mixin.env.refMapRemappingFile', project.file('build/createSrgToMcp/output.srg').absolutePath
+                }
+            }
+        }
+    }
+}
+dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.21' }
+if (project.hasProperty('coreOnly')) {
+    sourceSets.main.java.exclude 'io/github/nutant/compat/**'
+} else {
+    apply from: 'compat.gradle'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+jar {
+    manifest.attributes('Implementation-Version': project.version)
+    finalizedBy 'reobfJar'
+}
+if (project.hasProperty('gameTests')) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
+if (project.hasProperty('benchmark')) {
+    if (!project.hasProperty('gameTests')) throw new GradleException('Benchmark requires -PgameTests')
+    apply from: 'benchmark.gradle'
+}

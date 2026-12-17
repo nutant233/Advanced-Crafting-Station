@@ -1,0 +1,24 @@
+# Gradle and Minecraft development runs
+/.gradle/
+/build/
+/run/
+/runs/
+/run-data/
+*.log
+*.hprof
+
+# Local IDE and OS files
+/.idea/
+/.vscode/
+/.settings/
+/.classpath
+/.project
+/out/
+/bin/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Texture tooling
+__pycache__/
+*.pyc

@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "#north",
+    "up": "advancedcraftingstation:block/top",
+    "down": "advancedcraftingstation:block/bottom",
+    "north": "advancedcraftingstation:block/front",
+    "south": "#north",
+    "east": "advancedcraftingstation:block/side",
+    "west": "#east"
+  }
+}

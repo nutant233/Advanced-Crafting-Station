@@ -1,0 +1,23 @@
+// Viewer APIs are compile-only. Load the full JEI mod in development, not in the release jar.
+if (!project.hasProperty('gameTests')) {
+    dependencies {
+        runtimeOnly fg.deobf('mezz.jei:jei-1.20.1-forge:15.59.0.212')
+    }
+}
+repositories {
+    maven { url = 'https://maven.blamejared.com/'; content { includeGroup 'mezz.jei' } }
+    maven { url = 'https://maven.terraformersmc.com/releases/'; content { includeGroup 'dev.emi' } }
+    maven { url = 'https://maven.shedaniel.me/'; content { includeGroup 'me.shedaniel' } }
+}
+
+def viewerApi = { String name, String notation ->
+    def local = file(".gradle/viewer-api/${name}.jar")
+    if (local.isFile()) {
+        dependencies.add('compileOnly', files(local))
+    } else {
+        dependencies.add('compileOnly', notation) { transitive = false }
+    }
+}
+viewerApi('jei-1.20.1-common-api-15.59.0.212', 'mezz.jei:jei-1.20.1-common-api:15.59.0.212')
+viewerApi('emi-1.1.12+1.20.1+forge', 'dev.emi:emi-forge:1.1.12+1.20.1:api')
+viewerApi('RoughlyEnoughItems-api-forge-12.1.785', 'me.shedaniel:RoughlyEnoughItems-api-forge:12.1.785')

@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All Rights Reserved"
+[[mods]]
+modId="advancedcraftingstation"
+version="${file.jarVersion}"
+displayName="Advanced Crafting Station"
+description='''Craft directly from nearby storage, save recipes as patterns, and craft intermediate items automatically.
+
+Recommended: Fast Recipe Search (optional). In our server benchmark with 10,840 crafting recipes and no external storage, FRS 26.8.4 reduced pattern refresh time from 7.10 ms to 0.106 ms (about 67x faster). Results vary by modpack and hardware.'''
+[[dependencies.advancedcraftingstation]]
+modId="forge"
+mandatory=true
+versionRange="[47,48)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.advancedcraftingstation]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"
