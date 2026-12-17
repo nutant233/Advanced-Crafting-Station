@@ -22,7 +22,35 @@ public final class RecipeTransfer {
 
     private record Request(int menu, ResourceLocation recipe) {}
 
+    private record Search(int menu, String query, long[] names) {
+
+        static Search read(FriendlyByteBuf buf) {
+            int menu = buf.readVarInt();
+            String query = buf.readUtf(64);
+            int size = buf.readVarInt();
+            if (size < 0 || size > LibrarySearch.WORDS) throw new IllegalArgumentException("Invalid search mask length");
+            long[] names = new long[size];
+            for (int i = 0; i < size; i++) names[i] = buf.readLong();
+            return new Search(menu, query, names);
+        }
+
+        void write(FriendlyByteBuf buf) {
+            buf.writeVarInt(menu).writeUtf(query, 64).writeLongArray(names);
+        }
+
+        void apply(net.minecraft.world.entity.player.Player player) {
+            if (player == null || player.isSpectator() || !(player.containerMenu instanceof StationMenu current) || current.containerId != menu || !current.stillValid(player)) return;
+            current.librarySearch.update(query, names);
+            current.search(player, query);
+        }
+    }
+
+    public static void search(StationMenu menu, String query) {
+        if (query.length() <= 64) CHANNEL.sendToServer(new Search(menu.containerId, query, LibrarySearch.localNames(query)));
+    }
+
     static void register() {
+        CHANNEL.messageBuilder(Search.class, 1, NetworkDirection.PLAY_TO_SERVER).encoder(Search::write).decoder(Search::read).consumerMainThread((msg, ctx) -> msg.apply(ctx.get().getSender())).add();
         CHANNEL.messageBuilder(Request.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder((msg, buf) -> buf.writeVarInt(msg.menu).writeResourceLocation(msg.recipe))
                 .decoder(buf -> new Request(buf.readVarInt(), buf.readResourceLocation()))

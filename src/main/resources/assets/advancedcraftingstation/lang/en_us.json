@@ -41,5 +41,19 @@
   "gui.advancedcraftingstation.smithing_2": "Material",
   "gui.advancedcraftingstation.locked": "Requires upgrade: %s",
   "gui.advancedcraftingstation.pattern_type": "Recipe type: %s",
-  "gui.advancedcraftingstation.delete_tip": "Right-click to delete."
+  "gui.advancedcraftingstation.delete_tip": "Right-click to delete.",
+  "gui.advancedcraftingstation.search": "Name / @modid",
+  "gui.advancedcraftingstation.search_tip": "Search by output name or @modid. Right-click to clear.",
+  "gui.advancedcraftingstation.all_types": "All types",
+  "gui.advancedcraftingstation.filter_tip": "Type: %s. Click to cycle.",
+  "gui.advancedcraftingstation.capacity": "Used / limit: %s",
+  "gui.advancedcraftingstation.full": "Favorites full. Remove a pattern to free up space.",
+  "gui.advancedcraftingstation.pin": "Shift + left-click to pin.",
+  "gui.advancedcraftingstation.unpin": "Pinned. Shift + left-click to unpin.",
+  "gui.advancedcraftingstation.protected": "Unpin before deleting.",
+  "gui.advancedcraftingstation.reset_tip": "Clear the entire list except pinned patterns.",
+  "gui.advancedcraftingstation.reset_blocked": "Clear filters first or check if the list is empty.",
+  "gui.advancedcraftingstation.confirm": "Click again to clear all unpinned patterns.",
+  "gui.advancedcraftingstation.no_matches": "No matching patterns",
+  "gui.advancedcraftingstation.unknown_type": "This recipe type is unavailable."
 }
