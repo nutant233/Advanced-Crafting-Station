@@ -28,6 +28,52 @@ public class UpgradeTests {
     }
 
     @GameTest(template = "empty")
+    public static void library(GameTestHelper h) {
+        var menu = open(h);
+        var s = menu.station();
+        var player = ((net.minecraft.world.entity.player.Inventory) menu.getSlot(StationMenu.SIZE).container).player;
+        var grid = net.minecraft.core.NonNullList.withSize(9, ItemStack.EMPTY);
+        grid.set(0, new ItemStack(Items.DIRT));
+        for (int i = 0; i < 1100; i++) {
+            var id = new ResourceLocation("example", "fixture_" + i);
+            var pattern = new Pattern(grid, new ItemStack(i == 1099 ? Items.DIAMOND : Items.BRICK), StationTypes.CRAFTING, id, false);
+            s.favorites.add(pattern);
+            if (i < 300) s.history.add(pattern);
+        }
+        menu.clickMenuButton(player, StationMenu.FAVORITES);
+        check(h, menu.pages() == 31 && menu.wide(StationMenu.USED) == 1100, "library pagination");
+        menu.search(player, "@missing");
+        check(h, menu.icon(StationMenu.VIEW).isEmpty(), "filter namespace");
+        menu.search(player, "diamond");
+        check(h, menu.icon(StationMenu.VIEW).is(Items.DIAMOND) && menu.icon(StationMenu.VIEW + 1).isEmpty(), "find last pattern");
+        menu.clickMenuButton(player, StationMenu.PIN_BASE);
+        check(h, s.favorites.get(0).pinned() && s.favorites.get(0).result().is(Items.DIAMOND), "pin filtered item");
+        s.load(s.saveWithoutMetadata());
+        check(h, s.favorites.size() == 1100 && s.favorites.get(0).pinned(), "keep pinned and >1024 records");
+        check(h, s.history.size() == (LibraryConfig.history() == 0 ? 300 : Math.min(300, LibraryConfig.history())), "history retention");
+        var bucket = s.favorites.producers(new ItemStack(Items.BRICK));
+        check(h, bucket.size() == 1099 && s.favorites.indexOfPattern(bucket.get(0)) == 1, "rebuild indexes after load");
+        s.history.clear();
+        s.grid.set(0, new ItemStack(Items.OAK_LOG));
+        s.favorites.add(new Pattern(s.grid, new ItemStack(Items.OAK_PLANKS, 4), StationTypes.CRAFTING, null, false));
+        s.grid.set(0, new ItemStack(Items.OAK_PLANKS));
+        s.grid.set(3, new ItemStack(Items.OAK_PLANKS));
+        s.buffer.setStackInSlot(0, new ItemStack(Items.OAK_LOG));
+        s.craft(player, 2, true);
+        check(h, s.buffer.getStackInSlot(0).is(Items.STICK) && s.buffer.getStackInSlot(0).getCount() == 8, "chain from end of large library");
+        menu.search(player, "");
+        menu.clickMenuButton(player, StationMenu.RESET);
+        check(h, s.favorites.size() == 1 && s.favorites.get(0).pinned(), "protect pinned favorites on clear");
+        check(h, !s.favorite(1) && s.favorites.get(0).pinned(), "full favorites retain pinned patterns");
+        check(h, s.favorite(2) && s.favorite(2) && s.favorites.size() == 2, "allow duplicate updates while full");
+        menu.search(player, "@minecraft");
+        check(h, menu.icon(StationMenu.VIEW).is(Items.DIAMOND), "namespace search");
+        menu.clickMenuButton(player, StationMenu.FILTER);
+        check(h, menu.value(StationMenu.FILTER_TYPE) != 0, "select pattern type");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void craftingAlternatives(GameTestHelper h) {
         var menu = open(h);
         var s = menu.station();

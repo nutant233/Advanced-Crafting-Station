@@ -9,8 +9,14 @@ Craft directly from nearby storage. Save patterns for intermediate items and let
 - **Nearby storage.** Draw materials from the station’s 36-slot buffer, nearby containers, and your inventory. Adjust the search radius from 1 to 16 blocks.
 - **Reusable patterns.** Left-click a grid slot with an item to set a pattern without consuming it. Right-click to clear it. You can also import crafting recipes from JEI or REI.
 - **Batch crafting.** Craft once, set a quantity of up to 4,096 crafts, or use all available materials. Hover over the shortage message to see what’s missing.
-- **Chain crafting.** Choose favorites, history, or both as the source of intermediate recipes. Each list holds up to 64 patterns. Left-click to load a pattern or right-click to remove it.
+- **Chain crafting.** Choose favorites, history, or both as the source of intermediate recipes. Left-click to load a pattern or right-click to remove it.
 - **Fluid substitution.** Draw fluid directly from nearby tanks when the emptied container matches the recipe remainder.
+
+## Pattern library
+
+Favorites are unlimited by default. History keeps the 256 most recent patterns. Search by output name or `@modid` and filter by workstation type. Shift-click a favorite to pin or unpin it. Pinned patterns survive clearing and must be unpinned before removal.
+
+Set `maxFavorites` and `maxHistory` in `advancedcraftingstation-server.toml` on the server. Zero means unlimited. Lowering the favorites limit keeps existing patterns and blocks new entries while full. History drops the oldest entries first.
 
 ## Station upgrades
 

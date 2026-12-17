@@ -27,7 +27,10 @@ public final class StationMenu extends AbstractContainerMenu {
     static final int GRID = 0, RESULT = 9, MISSING = 10, VIEW = 19, SIZE = 36;
     static final int BROWSE = 160, CYCLE_TYPE = 161, CYCLE_RECIPE = 162, PREVIOUS_RECIPE = 163;
     static final int AGGREGATE = 0, DIRECTORY = 1, DETAIL = 2, HEADER = VIEW + SIZE;
-    static final int COUNTS = PATTERN_TYPES + SIZE, UPGRADE = SIZE * 2 + HEADER + 1;
+    static final int FILTER = 164, PIN_BASE = 165;
+    static final int PINS = PATTERN_TYPES + SIZE, USED = PINS + 3, CAPACITY = USED + 2,
+            FILTER_TYPE = CAPACITY + 2, PAGE_HIGH = FILTER_TYPE + 1, PAGES_HIGH = PAGE_HIGH + 1;
+    static final int QUERY_HASH = PAGES_HIGH + 1, COUNTS = QUERY_HASH + 2, UPGRADE = SIZE * 2 + HEADER + 1;
     static final int UPGRADE_END = UPGRADE + StationEntity.UPGRADE_COUNT;
     static final int UPGRADE_X = 178, UPGRADE_Y = 5;
     private final SimpleContainer icons = new SimpleContainer(HEADER + 1);
@@ -145,7 +148,67 @@ public final class StationMenu extends AbstractContainerMenu {
         icons.setItem(index, stack.isEmpty() ? ItemStack.EMPTY : Legacy.copy(stack, 1));
     }
 
-    private List<Pattern> patterns() {
+    final LibrarySearch librarySearch = new LibrarySearch();
+    private String query = "";
+    private final it.unimi.dsi.fastutil.ints.IntArrayList filtered = new it.unimi.dsi.fastutil.ints.IntArrayList();
+    private int indexedTab = -1, indexedRevision;
+    private boolean filtering;
+
+    int page() {
+        return (value(PAGE) & 0xffff) | (value(PAGE_HIGH) << 16);
+    }
+
+    int pages() {
+        return (value(PAGES) & 0xffff) | (value(PAGES_HIGH) << 16);
+    }
+
+    boolean pinned(int cell) {
+        return cell >= 0 && cell < SIZE && (value(PINS + cell / 16) & (1 << (cell % 16))) != 0;
+    }
+
+    public void search(Player player, String text) {
+        if (player != owner || player.level.isClientSide || !stillValid(player) || text.length() > 64 || value(TAB) < HISTORY) return;
+        query = text.strip().toLowerCase(java.util.Locale.ROOT);
+        putWide(QUERY_HASH, query.hashCode());
+        indexedTab = -1;
+        data.set(PAGE, 0);
+        updatePage();
+    }
+
+    // Only the server holds the search index. An unfiltered library can be paged directly.
+    private int librarySize() {
+        var library = patterns();
+        putWide(USED, library.size());
+        putWide(CAPACITY, value(TAB) == FAVORITES ? LibraryConfig.favorites() : LibraryConfig.history());
+        if (indexedTab != value(TAB) || indexedRevision != library.revision()) {
+            indexedTab = value(TAB);
+            indexedRevision = library.revision();
+            filtered.clear();
+            var filter = value(FILTER_TYPE) == 0 ? null : type(FILTER_TYPE);
+            filtering = filter != null || !query.isEmpty();
+            if (filtering) {
+                for (int i = 0; i < library.size(); i++) {
+                    var pattern = library.get(i);
+                    if (filter != null && !filter.equals(pattern.type())) continue;
+                    if (query.isEmpty() || librarySearch.matches(pattern.result(), query)) filtered.add(i);
+                }
+            }
+        }
+        return filtering ? filtered.size() : library.size();
+    }
+
+    private int visibleIndex(int cell) {
+        if (indexedTab != value(TAB) || indexedRevision != patterns().revision()) {
+            // A different viewer modified the library since this page was displayed.
+            updatePage();
+            return -1;
+        }
+        int n = value(PAGE) * SIZE + cell;
+        if (n < 0 || n >= (filtering ? filtered.size() : patterns().size())) return -1;
+        return filtering ? filtered.getInt(n) : n;
+    }
+
+    private PatternLibrary patterns() {
         return value(TAB) == FAVORITES ? station.favorites : station.history;
     }
 
@@ -225,21 +288,31 @@ public final class StationMenu extends AbstractContainerMenu {
         int tab = value(TAB);
         boolean directory = value(MODE) == DIRECTORY;
         var materials = value(MODE) == DETAIL ? storage.contents : preview.materials();
-        int size = directory ? storage.links.size() : tab == BUFFER ? 0 : tab == MATERIALS ? materials.size() : patterns().size();
-        int pages = Math.max(1, (size + SIZE - 1) / SIZE);
+        int size = directory ? storage.links.size() : tab == BUFFER ? 0 : tab == MATERIALS ? materials.size() : librarySize();
+        int pages = 1 + Math.max(0, size - 1) / SIZE;
         data.set(PAGES, pages);
+        data.set(PAGES_HIGH, pages >>> 16);
         data.set(PAGE, Mth.clamp(value(PAGE), 0, pages - 1));
+        data.set(PAGE_HIGH, value(PAGE) >>> 16);
+        long pins = 0;
         for (int i = 0; i < SIZE; i++) {
             int n = value(PAGE) * SIZE + i;
             int patternType = 0;
-            if (tab >= HISTORY && n < size) {
-                var type = patterns().get(n).type();
-                patternType = encodeType(type);
-                if (!unlocked.contains(type)) patternType = patternType == 0 ? Short.MIN_VALUE : -patternType;
+            ItemStack display = ItemStack.EMPTY;
+            if (n >= 0 && n < size) {
+                if (tab >= HISTORY) {
+                    var pattern = patterns().get(filtering ? filtered.getInt(n) : n);
+                    var type = pattern.type();
+                    patternType = encodeType(type);
+                    if (!unlocked.contains(type)) patternType = patternType == 0 ? Short.MIN_VALUE : -patternType;
+                    if (pattern.pinned()) pins |= 1L << i;
+                    display = pattern.result();
+                } else display = directory ? storage.links.get(n).icon() : materials.get(n);
             }
             data.set(PATTERN_TYPES + i, patternType);
-            show(VIEW + i, n >= size ? ItemStack.EMPTY : directory ? storage.links.get(n).icon() : tab == MATERIALS ? materials.get(n) : patterns().get(n).result());
+            show(VIEW + i, display);
         }
+        for (int part = 0; part < 3; part++) data.set(PINS + part, (int) (pins >>> (part * 16)) & 0xffff);
     }
 
     @Override
@@ -252,6 +325,22 @@ public final class StationMenu extends AbstractContainerMenu {
     public boolean clickMenuButton(Player player, int id) {
         if (player != owner || player.level.isClientSide || !stillValid(player)) return false;
         id &= 255;
+        if (id == FILTER && value(TAB) >= HISTORY) {
+            data.set(FILTER_TYPE, (value(FILTER_TYPE) + 1) % (StationTypes.ids().size() + 1));
+            indexedTab = -1;
+            data.set(PAGE, 0);
+            updatePage();
+            return true;
+        }
+        if (id >= PIN_BASE && id < PIN_BASE + SIZE && value(TAB) == FAVORITES) {
+            int index = visibleIndex(id - PIN_BASE);
+            if (index < 0) return false;
+            boolean pin = !patterns().get(index).pinned();
+            station.togglePin(index);
+            if (pin) data.set(PAGE, 0);
+            updatePage();
+            return true;
+        }
         if (id == BROWSE && value(TAB) == MATERIALS) {
             int mode = value(MODE);
             selected = null;
@@ -299,12 +388,17 @@ public final class StationMenu extends AbstractContainerMenu {
                 int current = station.recipeId == null ? 0 : Math.max(0, options.indexOf(station.recipeId));
                 station.recipeId = options.get(Math.floorMod(current + (id == CYCLE_RECIPE ? 1 : -1), options.size()));
             }
-            case SAVE -> station.favorite();
+            case SAVE -> {
+                if (!station.favorite()) player.displayClientMessage(new net.minecraft.network.chat.TranslatableComponent("gui.advancedcraftingstation.full"), true);
+            }
             case FLUID -> station.fluid = !station.fluid;
             case SOURCE -> station.source = (station.source + 1) % 3;
             case RESET -> {
-                if (value(TAB) < HISTORY) return false;
-                patterns().clear();
+                if (value(TAB) < HISTORY || filtering || indexedRevision != patterns().revision()) return false;
+                var library = patterns();
+                if (!library.isEmpty() && library.get(0).pinned()) {
+                    while (!library.get(library.size() - 1).pinned()) library.remove(library.size() - 1);
+                } else library.clear();
             }
             default -> {
                 return false;
@@ -339,11 +433,16 @@ public final class StationMenu extends AbstractContainerMenu {
             refresh();
             return;
         } else if (i >= VIEW && i < VIEW + SIZE && value(TAB) >= HISTORY) {
-            int n = value(PAGE) * SIZE + i - VIEW;
-            if (n >= patterns().size()) return;
-            if (button == 1) patterns().remove(n);
-            else {
-                var pattern = patterns().get(n);
+            int n = visibleIndex(i - VIEW);
+            if (n < 0) return;
+            var pattern = patterns().get(n);
+            if (button == 1) {
+                if (pattern.pinned()) {
+                    player.displayClientMessage(new net.minecraft.network.chat.TranslatableComponent("gui.advancedcraftingstation.protected"), true);
+                    return;
+                }
+                patterns().remove(n);
+            } else {
                 if (!station.unlocked(pattern.type())) {
                     player.displayClientMessage(new net.minecraft.network.chat.TranslatableComponent("gui.advancedcraftingstation.locked", StationTypes.name(pattern.type())), true);
                     refresh();
