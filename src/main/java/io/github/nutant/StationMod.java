@@ -31,6 +31,7 @@ public final class StationMod {
     public static final RegistryObject<MenuType<StationMenu>> MENU = MENUS.register("station", () -> IForgeMenuType.create(StationMenu::new));
 
     public StationMod() {
+        net.minecraftforge.fml.ModLoadingContext.get().registerConfig(net.minecraftforge.fml.config.ModConfig.Type.SERVER, LibraryConfig.SPEC);
         var bus = FMLJavaModLoadingContext.get().getModEventBus();
         BLOCKS.register(bus);
         ITEMS.register(bus);
