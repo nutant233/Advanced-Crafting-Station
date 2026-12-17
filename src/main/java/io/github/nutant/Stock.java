@@ -5,7 +5,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import net.minecraftforge.items.IItemHandler;
@@ -50,7 +49,7 @@ final class Stock {
         int available, displayed, used, produced;
 
         Entry(ItemStack stack) {
-            key = stack.copyWithCount(1);
+            key = Legacy.copy(stack, 1);
         }
     }
 
@@ -91,8 +90,8 @@ final class Stock {
                         BlockPos pos = be.getBlockPos();
                         if (be == station || be.isRemoved() || Math.abs(pos.getX() - center.getX()) > r || Math.abs(pos.getY() - center.getY()) > r || Math.abs(pos.getZ() - center.getZ()) > r)
                             continue;
-                        var items = be.getCapability(ForgeCapabilities.ITEM_HANDLER).orElse(null);
-                        var tank = be.getCapability(ForgeCapabilities.FLUID_HANDLER).orElse(null);
+                        var items = be.getCapability(net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY).orElse(null);
+                        var tank = be.getCapability(net.minecraftforge.fluids.capability.CapabilityFluidHandler.FLUID_HANDLER_CAPABILITY).orElse(null);
                         boolean hasItems = items != null && seen.add(items);
                         boolean hasTank = tank != null && seenTanks.add(tank);
                         if (hasItems) add(items);
@@ -135,7 +134,7 @@ final class Stock {
 
     List<ItemStack> materials() {
         var totals = new ObjectArrayList<ItemStack>(entries.size());
-        for (Entry entry : entries) if (entry.displayed > 0) totals.add(entry.key.copyWithCount(entry.displayed));
+        for (Entry entry : entries) if (entry.displayed > 0) totals.add(Legacy.copy(entry.key, entry.displayed));
         return totals;
     }
 
@@ -180,7 +179,7 @@ final class Stock {
             Entry entry = entries.get(i);
             if ((long) entry.available + entry.produced <= entry.used || !accepts.test(entry.key)) continue;
             int n = reserve(entry, count);
-            if (n > 0) return entry.key.copyWithCount(n);
+            if (n > 0) return Legacy.copy(entry.key, n);
         }
         return ItemStack.EMPTY;
     }
@@ -253,7 +252,7 @@ final class Stock {
         }
         for (Entry entry : entries) {
             int remaining = entry.produced - entry.used;
-            if (remaining > 0) store(entry.key.copyWithCount(remaining));
+            if (remaining > 0) store(Legacy.copy(entry.key, remaining));
         }
         return true;
     }

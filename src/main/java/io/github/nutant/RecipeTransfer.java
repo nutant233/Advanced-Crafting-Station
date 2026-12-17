@@ -5,7 +5,6 @@ import io.github.nutant.api.StationTypes;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
 import net.minecraftforge.common.crafting.IShapedRecipe;
@@ -26,9 +25,12 @@ public final class RecipeTransfer {
         CHANNEL.messageBuilder(Request.class, 0, NetworkDirection.PLAY_TO_SERVER)
                 .encoder((msg, buf) -> buf.writeVarInt(msg.menu).writeResourceLocation(msg.recipe))
                 .decoder(buf -> new Request(buf.readVarInt(), buf.readResourceLocation()))
-                .consumerMainThread((msg, context) -> {
-                    var player = context.get().getSender();
-                    if (player != null && !player.isSpectator() && player.containerMenu instanceof StationMenu menu && menu.containerId == msg.menu && menu.stillValid(player)) apply(menu, msg.recipe);
+                .consumer((msg, context) -> {
+                    context.get().setPacketHandled(true);
+                    context.get().enqueueWork(() -> {
+                        var player = context.get().getSender();
+                        if (player != null && !player.isSpectator() && player.containerMenu instanceof StationMenu menu && menu.containerId == msg.menu && menu.stillValid(player)) apply(menu, msg.recipe);
+                    });
                 }).add();
     }
 
@@ -39,15 +41,12 @@ public final class RecipeTransfer {
     public static ResourceLocation typeOf(Recipe<?> recipe) {
         if (recipe instanceof CraftingRecipe && !recipe.isSpecial() && recipe.canCraftInDimensions(3, 3)) return StationTypes.CRAFTING;
         if (recipe instanceof StonecutterRecipe) return StationTypes.STONECUTTING;
-        if (recipe instanceof SmithingRecipe && (recipe.getSerializer() == RecipeSerializer.SMITHING_TRANSFORM || recipe.getSerializer() == RecipeSerializer.SMITHING_TRIM)) return StationTypes.SMITHING;
+        if (recipe instanceof UpgradeRecipe) return StationTypes.SMITHING;
         return null;
     }
 
-    // In 1.20.1 vanilla smithing recipes expose predicates, not their three ingredient lists.
-    // Both vanilla codecs write template, base and addition first, in that order.
     private static NonNullList<Ingredient> ingredients(Recipe<?> recipe) {
-        if (recipe instanceof SmithingTransformRecipe transform) return smithingInputs(RecipeSerializer.SMITHING_TRANSFORM, transform);
-        if (recipe instanceof SmithingTrimRecipe trim) return smithingInputs(RecipeSerializer.SMITHING_TRIM, trim);
+        if (recipe instanceof UpgradeRecipe upgrade) return smithingInputs(RecipeSerializer.SMITHING, upgrade);
         return recipe.getIngredients();
     }
 
@@ -56,7 +55,7 @@ public final class RecipeTransfer {
         try {
             serializer.toNetwork(buf, recipe);
             var result = NonNullList.<Ingredient>create();
-            for (int i = 0; i < 3; i++) result.add(Ingredient.fromNetwork(buf));
+            for (int i = 0; i < 2; i++) result.add(Ingredient.fromNetwork(buf));
             return result;
         } finally {
             buf.release();
@@ -80,9 +79,9 @@ public final class RecipeTransfer {
             if (ingredient.isEmpty()) continue;
             var options = ingredient.getItems();
             if (options.length == 0) return false;
-            items.set(i / width * 3 + i % width, options[0].copyWithCount(1));
+            items.set(i / width * 3 + i % width, Legacy.copy(options[0], 1));
         }
-        var test = new TransientCraftingContainer(menu, 3, 3, items);
+        var test = Legacy.grid(menu, 3, 3, items);
         var matches = StationTypes.find(type, level, test, id);
         if (matches.isEmpty() || !matches.get(0).matches(level, test) || matches.get(0).assemble(level, test).isEmpty()) return false;
         station.type = type;

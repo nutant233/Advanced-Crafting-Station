@@ -1,12 +1,6 @@
-// Viewer APIs are compile-only. Load the full JEI mod in development, not in the release jar.
-if (!project.hasProperty('gameTests')) {
-    dependencies {
-        runtimeOnly fg.deobf('mezz.jei:jei-1.20.1-forge:15.59.0.212')
-    }
-}
 repositories {
+    flatDir { dirs '.gradle/viewer-api'; content { includeGroup 'mezz.jei' } }
     maven { url = 'https://maven.blamejared.com/'; content { includeGroup 'mezz.jei' } }
-    maven { url = 'https://maven.terraformersmc.com/releases/'; content { includeGroup 'dev.emi' } }
     maven { url = 'https://maven.shedaniel.me/'; content { includeGroup 'me.shedaniel' } }
 }
 
@@ -18,6 +12,8 @@ def viewerApi = { String name, String notation ->
         dependencies.add('compileOnly', notation) { transitive = false }
     }
 }
-viewerApi('jei-1.20.1-common-api-15.59.0.212', 'mezz.jei:jei-1.20.1-common-api:15.59.0.212')
-viewerApi('emi-1.1.12+1.20.1+forge', 'dev.emi:emi-forge:1.1.12+1.20.1:api')
-viewerApi('RoughlyEnoughItems-api-forge-12.1.785', 'me.shedaniel:RoughlyEnoughItems-api-forge:12.1.785')
+viewerApi('jei-1.18.2-common-api-10.81.0.1029', 'mezz.jei:jei-1.18.2-common-api:10.81.0.1029')
+viewerApi('RoughlyEnoughItems-api-forge-8.4.737', 'me.shedaniel:RoughlyEnoughItems-api-forge:8.4.737')
+if (!project.hasProperty('gameTests')) {
+    dependencies { modRuntimeOnly 'mezz.jei:jei-1.18.2-forge:10.81.0.1029' }
+}

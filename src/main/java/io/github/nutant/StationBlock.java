@@ -35,7 +35,7 @@ final class StationBlock extends BaseEntityBlock {
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
         if (player instanceof ServerPlayer server && level.getBlockEntity(pos) instanceof StationEntity station) {
-            NetworkHooks.openScreen(server, station, pos);
+            NetworkHooks.openGui(server, station, pos);
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
     }

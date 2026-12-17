@@ -50,8 +50,9 @@ public final class StationJei implements IModPlugin {
             }
 
             @Override
-            public RecipeType<T> getRecipeType() {
-                return type;
+            @SuppressWarnings("unchecked")
+            public Class<T> getRecipeClass() {
+                return (Class<T>) type.getRecipeClass();
             }
 
             @Override

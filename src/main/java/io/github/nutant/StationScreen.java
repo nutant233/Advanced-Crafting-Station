@@ -2,16 +2,15 @@ package io.github.nutant;
 
 import io.github.nutant.api.StationTypes;
 
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ClickType;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -39,7 +38,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     }
 
     private static Component text(String key, Object... args) {
-        return Component.translatable("gui.advancedcraftingstation." + key, args);
+        return new net.minecraft.network.chat.TranslatableComponent("gui.advancedcraftingstation." + key, args);
     }
 
     private void send(int action) {
@@ -47,17 +46,17 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     }
 
     private Button button(int x, int y, int w, Component label, Runnable press) {
-        return addRenderableWidget(Button.builder(label, b -> press.run()).bounds(leftPos + x, topPos + y, w, 16).build());
+        return addRenderableWidget(new Button(leftPos + x, topPos + y, w, 16, label, b -> press.run()));
     }
 
     private EditBox number(int y, String key, int field) {
         EditBox box = addRenderableWidget(new EditBox(font, leftPos + 239, topPos + y + 1, 48, 14, text(key)));
         box.setMaxLength(12);
         box.setFilter(s -> s.matches("[0-9.kK*]*"));
-        box.setTooltip(Tooltip.create(text("number_tip")));
+
         box.setValue(Integer.toString(menu.value(field)));
-        button(219, y, 17, Component.literal("-"), () -> setNumber(field, menu.value(field) - 1));
-        button(290, y, 17, Component.literal("+"), () -> setNumber(field, menu.value(field) + 1));
+        button(219, y, 17, new net.minecraft.network.chat.TextComponent("-"), () -> setNumber(field, menu.value(field) - 1));
+        button(290, y, 17, new net.minecraft.network.chat.TextComponent("+"), () -> setNumber(field, menu.value(field) + 1));
         return box;
     }
 
@@ -82,7 +81,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         } catch (NumberFormatException ignored) {
             box.setValue(Integer.toString(menu.value(field)));
         }
-        box.setFocused(false);
+        box.setFocus(false);
     }
 
     @Override
@@ -92,13 +91,12 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             int tab = i;
             tabs[i] = button(8 + i * 41, 23, 40, text(TABS[i]), () -> send(tab));
         }
-        typeButton = button(252, 5, 56, Component.empty(), () -> send(CYCLE_TYPE));
-        previousOutput = button(246, 41, 17, Component.literal("<"), () -> send(PREVIOUS_RECIPE));
-        nextOutput = button(287, 41, 17, Component.literal(">"), () -> send(CYCLE_RECIPE));
-        previousOutput.setTooltip(Tooltip.create(text("previous_output")));
-        nextOutput.setTooltip(Tooltip.create(text("next_output")));
-        prev = button(8, 119, 18, Component.literal("<"), () -> send(PREV));
-        next = button(77, 119, 18, Component.literal(">"), () -> send(NEXT));
+        typeButton = button(252, 5, 56, new net.minecraft.network.chat.TextComponent(""), () -> send(CYCLE_TYPE));
+        previousOutput = button(246, 41, 17, new net.minecraft.network.chat.TextComponent("<"), () -> send(PREVIOUS_RECIPE));
+        nextOutput = button(287, 41, 17, new net.minecraft.network.chat.TextComponent(">"), () -> send(CYCLE_RECIPE));
+
+        prev = button(8, 119, 18, new net.minecraft.network.chat.TextComponent("<"), () -> send(PREV));
+        next = button(77, 119, 18, new net.minecraft.network.chat.TextComponent(">"), () -> send(NEXT));
         browse = button(99, 119, 71, text("browse"), () -> send(BROWSE));
         reset = button(99, 119, 71, text("reset"), () -> send(RESET));
         for (int i = 0; i < actions.length; i++) {
@@ -107,9 +105,9 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         }
         range = number(115, "range", RANGE);
         amount = number(134, "amount", AMOUNT);
-        fluid = button(178, 154, 130, Component.empty(), () -> send(FLUID));
-        fluid.setTooltip(Tooltip.create(text("fluid_tip")));
-        source = button(178, 173, 130, Component.empty(), () -> send(SOURCE));
+        fluid = button(178, 154, 130, new net.minecraft.network.chat.TextComponent(""), () -> send(FLUID));
+
+        source = button(178, 173, 130, new net.minecraft.network.chat.TextComponent(""), () -> send(SOURCE));
         updateControls();
     }
 
@@ -117,9 +115,9 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         int tab = menu.value(TAB);
         typeButton.setMessage(StationTypes.name(menu.type(TYPE)));
         boolean canSwitch = menu.value(TYPE_COUNT) > 1;
-        if (typeButton.active != canSwitch || typeButton.getTooltip() == null) {
+        if (typeButton.active != canSwitch) {
             typeButton.active = canSwitch;
-            typeButton.setTooltip(Tooltip.create(text(canSwitch ? "switch_type" : "upgrade_tip")));
+
         }
         previousOutput.visible = nextOutput.visible = menu.value(OUTPUT_COUNT) > 1;
         for (int i = 0; i < tabs.length; i++) tabs[i].active = i != tab;
@@ -135,7 +133,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             default -> "browse";
         }));
         if (menu.value(MODE) != AGGREGATE) tabs[MATERIALS].active = true;
-        fluid.setMessage(text("fluid", Component.translatable(menu.value(LIQUID) == 1 ? "options.on" : "options.off")));
+        fluid.setMessage(text("fluid", new net.minecraft.network.chat.TranslatableComponent(menu.value(LIQUID) == 1 ? "options.on" : "options.off")));
         source.setMessage(text("source", text(SOURCES[menu.value(LIBRARY)])));
         if (!range.isFocused()) range.setValue(Integer.toString(menu.value(RANGE)));
         if (!amount.isFocused()) amount.setValue(Integer.toString(menu.value(AMOUNT)));
@@ -207,35 +205,35 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         return super.mouseScrolled(x, y, delta);
     }
 
-    private void cell(GuiGraphics g, int x, int y, int i) {
-        g.fill(x, y, x + 18, y + 18, 0xffededed);
-        g.fill(x, y, x + 17, y + 17, 0xff404040);
-        g.fill(x + 1, y + 1, x + 17, y + 17, 0xff898989);
+    private void cell(PoseStack g, int x, int y, int i) {
+        fill(g, x, y, x + 18, y + 18, 0xffededed);
+        fill(g, x, y, x + 17, y + 17, 0xff404040);
+        fill(g, x + 1, y + 1, x + 17, y + 17, 0xff898989);
         if (i < 0) return;
         var stack = menu.icon(i);
         if (!stack.isEmpty()) {
-            g.renderItem(stack, x + 1, y + 1);
+            itemRenderer.renderAndDecorateItem(stack, leftPos + x + 1, topPos + y + 1);
             int count = menu.count(i);
             String label = count >= 1000000 ? count / 1000000 + "M" : count >= 1000 ? count / 1000 + "k" : Integer.toString(count);
-            g.renderItemDecorations(font, stack, x + 1, y + 1, count > 1 ? label : null);
+            itemRenderer.renderGuiItemDecorations(font, stack, leftPos + x + 1, topPos + y + 1, count > 1 ? label : null);
         }
         if (i >= VIEW && menu.value(TAB) >= HISTORY && menu.value(PATTERN_TYPES + i - VIEW) < 0) {
-            g.fill(x + 1, y + 1, x + 17, y + 17, 0x805c2020);
-            g.drawString(font, "!", x + 2, y + 2, 0xff9999);
+            fill(g, x + 1, y + 1, x + 17, y + 17, 0x805c2020);
+            font.draw(g, "!", x + 2, y + 2, 0xff9999);
         }
-        if (hoveredIcon == i) g.fill(x + 1, y + 1, x + 17, y + 17, 0x60ffffff);
+        if (hoveredIcon == i) fill(g, x + 1, y + 1, x + 17, y + 17, 0x60ffffff);
     }
 
     @Override
-    protected void renderBg(GuiGraphics g, float partialTick, int mouseX, int mouseY) {
+    protected void renderBg(PoseStack g, float partialTick, int mouseX, int mouseY) {
         hoveredIcon = iconAt(mouseX - leftPos, mouseY - topPos);
-        g.pose().pushPose();
-        g.pose().translate(leftPos, topPos, 0);
-        g.fill(0, 0, imageWidth, imageHeight, 0xff171717);
-        g.fill(1, 1, imageWidth - 1, imageHeight - 1, 0xff555555);
-        g.fill(1, 1, imageWidth - 3, imageHeight - 3, 0xffffffff);
-        g.fill(3, 3, imageWidth - 3, imageHeight - 3, 0xffc6c6c6);
-        g.fill(173, 6, 174, 214, 0xff888888);
+        g.pushPose();
+        g.translate(leftPos, topPos, 0);
+        fill(g, 0, 0, imageWidth, imageHeight, 0xff171717);
+        fill(g, 1, 1, imageWidth - 1, imageHeight - 1, 0xff555555);
+        fill(g, 1, 1, imageWidth - 3, imageHeight - 3, 0xffffffff);
+        fill(g, 3, 3, imageWidth - 3, imageHeight - 3, 0xffc6c6c6);
+        fill(g, 173, 6, 174, 214, 0xff888888);
         for (int i = 0; i < SIZE; i++) {
             cell(g, 8 + i % 9 * 18, 45 + i / 9 * 18, menu.value(TAB) == BUFFER ? -1 : VIEW + i);
             cell(g, 8 + i % 9 * 18, 137 + i / 9 * 18 + (i >= 27 ? 4 : 0), -1);
@@ -243,38 +241,38 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         for (int i = 0; i < StationEntity.UPGRADE_COUNT; i++) {
             int x = UPGRADE_X + 18 * i;
             cell(g, x, UPGRADE_Y, -1);
-            if (!menu.getSlot(UPGRADE + i).hasItem()) g.drawCenteredString(font, "+", x + 9, UPGRADE_Y + 5, 0xffffff);
+            if (!menu.getSlot(UPGRADE + i).hasItem()) drawCenteredString(g, font, "+", x + 9, UPGRADE_Y + 5, 0xffffff);
         }
         int inputs = inputs(menu.type(TYPE));
         for (int i = 0; i < inputs; i++) cell(g, GRID_X + i % 3 * 18, GRID_Y + i / 3 * 18, i);
         cell(g, RESULT_X, RESULT_Y, RESULT);
-        g.pose().popPose();
+        g.popPose();
     }
 
     @Override
-    protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
+    protected void renderLabels(PoseStack g, int mouseX, int mouseY) {
         Component heading = switch (menu.value(MODE)) {
             case DIRECTORY -> text("containers", menu.wide(CONTAINERS));
             case DETAIL -> menu.icon(HEADER).getHoverName();
             default -> title;
         };
-        g.drawString(font, font.plainSubstrByWidth(heading.getString(), 162), 8, 9, 0x343434, false);
-        if (menu.value(MODE) != AGGREGATE && menu.icon(VIEW).isEmpty()) g.drawCenteredString(font, text("empty"), 89, 76, 0xffffff);
+        font.draw(g, font.plainSubstrByWidth(heading.getString(), 162), 8, 9, 0x343434);
+        if (menu.value(MODE) != AGGREGATE && menu.icon(VIEW).isEmpty()) drawCenteredString(g, font, text("empty"), 89, 76, 0xffffff);
         if (menu.value(OUTPUT_COUNT) > 1) {
-            g.drawCenteredString(font, (menu.value(OUTPUT) + 1) + "/" + menu.value(OUTPUT_COUNT), RESULT_X + 9, 62, 0xffffff);
-        } else g.drawString(font, "→", 245, 45, 0x343434, false);
-        g.drawString(font, text("range"), 179, 119, 0x343434, false);
-        g.drawString(font, text("amount"), 179, 138, 0x343434, false);
-        if (menu.value(TAB) == BUFFER) g.drawString(font, playerInventoryTitle, 8, 124, 0x343434, false);
-        else g.drawCenteredString(font, (menu.value(PAGE) + 1) + "/" + menu.value(PAGES), 51, 123, 0xffffff);
-        g.drawString(font, text("containers", menu.wide(CONTAINERS)), 179, 193, 0x343434, false);
+            drawCenteredString(g, font, (menu.value(OUTPUT) + 1) + "/" + menu.value(OUTPUT_COUNT), RESULT_X + 9, 62, 0xffffff);
+        } else font.draw(g, "→", 245, 45, 0x343434);
+        font.draw(g, text("range"), 179, 119, 0x343434);
+        font.draw(g, text("amount"), 179, 138, 0x343434);
+        if (menu.value(TAB) == BUFFER) font.draw(g, playerInventoryTitle, 8, 124, 0x343434);
+        else drawCenteredString(g, font, (menu.value(PAGE) + 1) + "/" + menu.value(PAGES), 51, 123, 0xffffff);
+        font.draw(g, text("containers", menu.wide(CONTAINERS)), 179, 193, 0x343434);
         var missing = menu.icon(MISSING);
         Component status = menu.icon(RESULT).isEmpty() ? text("no_recipe") : missing.isEmpty() ? text("ready") : text("missing", missing.getHoverName());
-        g.drawString(font, font.plainSubstrByWidth(status.getString(), 128), 179, 204, missing.isEmpty() ? 0x343434 : 0x922421, false);
+        font.draw(g, font.plainSubstrByWidth(status.getString(), 128), 179, 204, missing.isEmpty() ? 0x343434 : 0x922421);
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    public void render(PoseStack g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
@@ -282,7 +280,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (hoveredIcon >= 0) {
             var stack = menu.icon(hoveredIcon);
             if (!stack.isEmpty()) {
-                lines.addAll(getTooltipFromItem(minecraft, stack));
+                lines.addAll(getTooltipFromItem(stack));
                 if (menu.count(hoveredIcon) > 1) lines.add(text("count", menu.count(hoveredIcon)));
             }
             if (hoveredIcon >= VIEW && menu.value(MODE) == DIRECTORY && !stack.isEmpty()) lines.add(text("inspect"));
@@ -307,6 +305,9 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
                 lines.add(text("missing", menu.icon(i).getHoverName()).copy().append(" × " + menu.count(i)));
             }
         }
-        if (!lines.isEmpty()) g.renderComponentTooltip(font, lines, mouseX, mouseY);
+        if (typeButton.isMouseOver(mouseX, mouseY)) lines.add(text(typeButton.active ? "switch_type" : "upgrade_tip"));
+        if (range.isMouseOver(mouseX, mouseY) || amount.isMouseOver(mouseX, mouseY)) lines.add(text("number_tip"));
+        if (fluid.isMouseOver(mouseX, mouseY)) lines.add(text("fluid_tip"));
+        if (!lines.isEmpty()) renderComponentTooltip(g, lines, mouseX, mouseY);
     }
 }

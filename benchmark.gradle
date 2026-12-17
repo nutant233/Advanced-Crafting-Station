@@ -4,7 +4,7 @@ if (project.hasProperty('withFrs')) {
         flatDir { dirs '.gradle'; content { includeGroup 'curse.maven' } }
         maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
     }
-    dependencies { runtimeOnly fg.deobf('curse.maven:fast-recipe-search-1406509:8737025') }
+    dependencies { modRuntimeOnly 'curse.maven:fast-recipe-search-1406509:9368056' }
 }
 sourceSets.main.java.srcDir 'src/benchmark/java'
 def extra = (findProperty('recipeCount') ?: '10000') as int

@@ -36,9 +36,8 @@
   "gui.advancedcraftingstation.previous_output": "上一种产物",
   "gui.advancedcraftingstation.next_output": "下一种产物",
   "gui.advancedcraftingstation.cycle_output": "滚轮或左右键切换产物。",
-  "gui.advancedcraftingstation.smithing_0": "锻造模板",
-  "gui.advancedcraftingstation.smithing_1": "装备",
-  "gui.advancedcraftingstation.smithing_2": "材料",
+  "gui.advancedcraftingstation.smithing_0": "装备",
+  "gui.advancedcraftingstation.smithing_1": "材料",
   "gui.advancedcraftingstation.locked": "需要安装升级：%s",
   "gui.advancedcraftingstation.pattern_type": "配方类型：%s",
   "gui.advancedcraftingstation.delete_tip": "右键删除。"

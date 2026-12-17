@@ -7,7 +7,7 @@ Craft directly from nearby storage. Save patterns for intermediate items and let
 ## Features
 
 - **Nearby storage.** Draw materials from the station’s 36-slot buffer, nearby containers, and your inventory. Adjust the search radius from 1 to 16 blocks.
-- **Reusable patterns.** Left-click a grid slot with an item to set a pattern without consuming it. Right-click to clear it. You can also import crafting recipes from JEI, EMI, or REI.
+- **Reusable patterns.** Left-click a grid slot with an item to set a pattern without consuming it. Right-click to clear it. You can also import crafting recipes from JEI or REI.
 - **Batch crafting.** Craft once, set a quantity of up to 4,096 crafts, or use all available materials. Hover over the shortage message to see what’s missing.
 - **Chain crafting.** Choose favorites, history, or both as the source of intermediate recipes. Each list holds up to 64 patterns. Left-click to load a pattern or right-click to remove it.
 - **Fluid substitution.** Draw fluid directly from nearby tanks when the emptied container matches the recipe remainder.
@@ -16,12 +16,12 @@ Craft directly from nearby storage. Save patterns for intermediate items and let
 
 The crafting table is always available. Use the four `+` slots to install a stonecutter, smithing table, and other upgrades together. Select the pattern type above the grid. Chain crafting can combine all unlocked types without manual switching.
 
-When multiple crafting or stonecutting recipes match the same inputs, use the arrows or scroll over the result to choose an output. You can save each recipe separately. For smithing, place the template, equipment, and addition in that order.
+When multiple crafting or stonecutting recipes match the same inputs, use the arrows or scroll over the result to choose an output. You can save each recipe separately. For smithing, place the equipment and addition in that order.
 
 Removing an upgrade locks its saved patterns without deleting them. Chain crafting uses only currently unlocked types. Other mods can [register instant crafting types and upgrade items](docs/station-types.md).
 
 ## Recommended mod
 
-[Fast Recipe Search](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search) is optional. In our [server benchmark](docs/benchmark.md) with 10,840 crafting recipes, FRS 26.8.4 reduced the time to refresh the station after a pattern change from **7.10 ms to 0.106 ms** (about **67× faster**). Finding all matching recipes was about **122× faster**.
+[Fast Recipe Search](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search) is optional. In our Forge 1.20.1 [server benchmark](docs/benchmark.md) with 10,840 crafting recipes, FRS 26.8.4 reduced the time to refresh the station after a pattern change from **7.10 ms to 0.106 ms** (about **67× faster**). Finding all matching recipes was about **122× faster**.
 
 These figures compare the average of two runs’ median times with no external storage connected. Results vary by hardware and modpack.
