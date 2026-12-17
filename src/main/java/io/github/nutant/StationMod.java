@@ -32,7 +32,8 @@ public final class StationMod {
             () -> new BlockEntityType<>(StationEntity::new, BLOCK.get()));
     public static final Supplier<MenuType<StationMenu>> MENU = MENUS.register("station", () -> IMenuTypeExtension.create(StationMenu::new));
 
-    public StationMod(IEventBus bus) {
+    public StationMod(IEventBus bus, net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER, LibraryConfig.SPEC);
         BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
