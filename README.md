@@ -4,6 +4,8 @@
 
 Craft directly from nearby storage. Save patterns for intermediate items and let the station craft them as needed. For example, save the recipe for planks, set up the stick recipe, and select **Chain** to make sticks from logs.
 
+Minecraft 1.21.1, NeoForge 21.1.234, JDK 21. Build with `./gradlew --max-workers=2 build`. Run `./gradlew --max-workers=2 -PgameTests runGameTestServer` separately for GameTests. Add `-PcoreOnly` to omit all viewer integrations.
+
 ## Features
 
 - **Nearby storage.** Draw materials from the station’s 36-slot buffer, nearby containers, and your inventory. Adjust the search radius from 1 to 16 blocks.
@@ -22,6 +24,4 @@ Removing an upgrade locks its saved patterns without deleting them. Chain crafti
 
 ## Recommended mod
 
-[Fast Recipe Search](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search) is optional. In our [server benchmark](docs/benchmark.md) with 10,840 crafting recipes, FRS 26.8.4 reduced the time to refresh the station after a pattern change from **7.10 ms to 0.106 ms** (about **67× faster**). Finding all matching recipes was about **122× faster**.
-
-These figures compare the average of two runs’ median times with no external storage connected. Results vary by hardware and modpack.
+[Fast Recipe Search](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search) is optional. In one [server benchmark](docs/benchmark.md) with 10,906 crafting recipes and no external storage, the median time to refresh a changed pattern went from 0.668 ms to 0.069 ms with FRS 26.8.4. Results vary by hardware and modpack.

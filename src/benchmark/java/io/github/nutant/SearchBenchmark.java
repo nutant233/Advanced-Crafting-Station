@@ -7,9 +7,9 @@ import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -32,7 +32,7 @@ public class SearchBenchmark {
         var pos = new BlockPos(1, 1, 1);
         h.setBlock(pos, StationMod.BLOCK.get());
         var station = (StationEntity) h.getBlockEntity(pos);
-        var player = h.makeMockPlayer();
+        var player = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         player.setPos(station.getBlockPos().getCenter());
         station.grid.set(0, new ItemStack(Items.DIRT));
         station.grid.set(1, new ItemStack(Items.FEATHER));
@@ -42,12 +42,12 @@ public class SearchBenchmark {
         miss.setItem(0, new ItemStack(Items.BEDROCK));
         miss.setItem(8, new ItemStack(Items.FEATHER));
         var all = manager.getAllRecipesFor(crafting);
-        var extra = all.stream().filter(r -> r.getId().getNamespace().equals(StationMod.ID) && r.getId().getPath().startsWith("bench_")).count();
+        var extra = all.stream().filter(r -> r.id().getNamespace().equals(StationMod.ID) && r.id().getPath().startsWith("bench_")).count();
         System.out.printf("ACS_BENCH frs=%s manager=%s crafting=%d generated=%d%n", frs, impl, all.size(), extra);
-        h.assertTrue(Engine.choices(station).size() == 2 && manager.getRecipeFor(crafting, miss, level).isEmpty(), "benchmark fixtures changed");
-        measure("first_hit", () -> manager.getRecipeFor(crafting, grid, level).isPresent() ? 1 : 0, 1);
-        measure("miss", () -> manager.getRecipeFor(crafting, miss, level).isPresent() ? 1 : 0, 0);
-        measure("all_matches", () -> manager.getRecipesFor(crafting, grid, level).size(), 2);
+        h.assertTrue(Engine.choices(station).size() == 2 && manager.getRecipeFor(crafting, miss.asCraftInput(), level).isEmpty(), "benchmark fixtures changed");
+        measure("first_hit", () -> manager.getRecipeFor(crafting, grid.asCraftInput(), level).isPresent() ? 1 : 0, 1);
+        measure("miss", () -> manager.getRecipeFor(crafting, miss.asCraftInput(), level).isPresent() ? 1 : 0, 0);
+        measure("all_matches", () -> manager.getRecipesFor(crafting, grid.asCraftInput(), level).size(), 2);
         measure("station_choices", () -> Engine.choices(station).size(), 2);
         measure("menu_cached", () -> {
             menu.refresh();

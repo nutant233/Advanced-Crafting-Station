@@ -144,8 +144,6 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
-        range.tick();
-        amount.tick();
         updateControls();
     }
 
@@ -195,7 +193,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double delta) {
+    public boolean mouseScrolled(double x, double y, double horizontal, double delta) {
         if (menu.value(OUTPUT_COUNT) > 1 && isHovering(RESULT_X, RESULT_Y, 18, 18, x, y)) {
             send(delta > 0 ? PREVIOUS_RECIPE : CYCLE_RECIPE);
             return true;
@@ -204,7 +202,7 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
             send(delta > 0 ? PREV : NEXT);
             return true;
         }
-        return super.mouseScrolled(x, y, delta);
+        return super.mouseScrolled(x, y, horizontal, delta);
     }
 
     private void cell(GuiGraphics g, int x, int y, int i) {
@@ -275,7 +273,6 @@ public final class StationScreen extends AbstractContainerScreen<StationMenu> {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         List<Component> lines = new ArrayList<>();

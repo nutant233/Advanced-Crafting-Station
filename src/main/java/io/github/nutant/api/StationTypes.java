@@ -6,7 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.*;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapelessRecipe;
@@ -66,13 +66,13 @@ public final class StationTypes {
 
     static {
         register(CRAFTING, Blocks.CRAFTING_TABLE.getName(), stack -> true, (level, grid) -> {
-            var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, level);
-            return recipe.isPresent() ? List.of(new Vanilla(recipe.get(), 9)) : List.of();
+            var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid.asCraftInput(), level);
+            return recipe.isPresent() ? List.of(new Vanilla<>(recipe.get().id(), recipe.get().value(), 9, CraftingContainer::asCraftInput)) : List.of();
         });
         register(STONECUTTING, Blocks.STONECUTTER.getName(), stack -> stack.is(Items.STONECUTTER),
-                (level, grid) -> findVanilla(level, grid, RecipeType.STONECUTTING, 1));
+                (level, grid) -> findVanilla(level, grid, RecipeType.STONECUTTING, 1, StationTypes::stoneInput));
         register(SMITHING, Blocks.SMITHING_TABLE.getName(), stack -> stack.is(Items.SMITHING_TABLE),
-                (level, grid) -> findVanilla(level, grid, RecipeType.SMITHING, 3));
+                (level, grid) -> findVanilla(level, grid, RecipeType.SMITHING, 3, StationTypes::smithInput));
     }
 
     private StationTypes() {}
@@ -118,22 +118,30 @@ public final class StationTypes {
         Mode mode = modes.get(type);
         if (mode == null) return List.of();
         if (selected != null && (CRAFTING.equals(type) || STONECUTTING.equals(type) || SMITHING.equals(type))) {
-            Recipe<?> recipe = level.getRecipeManager().byKey(selected).orElse(null);
+            Recipe<?> recipe = level.getRecipeManager().byKey(selected).map(RecipeHolder::value).orElse(null);
             if (CRAFTING.equals(type) && recipe instanceof net.minecraft.world.item.crafting.CraftingRecipe crafting && recipe.getType() == RecipeType.CRAFTING)
-                return List.of(new Vanilla(crafting, 9));
+                return List.of(new Vanilla<>(selected, crafting, 9, CraftingContainer::asCraftInput));
             if (STONECUTTING.equals(type) && recipe instanceof StonecutterRecipe stone && recipe.getType() == RecipeType.STONECUTTING)
-                return List.of(new Vanilla(stone, 1));
+                return List.of(new Vanilla<>(selected, stone, 1, StationTypes::stoneInput));
             if (SMITHING.equals(type) && recipe instanceof net.minecraft.world.item.crafting.SmithingRecipe smith && recipe.getType() == RecipeType.SMITHING)
-                return List.of(new Vanilla(smith, 3));
+                return List.of(new Vanilla<>(selected, smith, 3, StationTypes::smithInput));
             return List.of();
         }
         return mode.finder.find(level, grid);
     }
 
-    private static <R extends Recipe<net.minecraft.world.Container>> List<Match> findVanilla(Level level, CraftingContainer grid, RecipeType<R> type, int size) {
+    private static SingleRecipeInput stoneInput(CraftingContainer grid) {
+        return new SingleRecipeInput(grid.getItem(0));
+    }
+
+    private static SmithingRecipeInput smithInput(CraftingContainer grid) {
+        return new SmithingRecipeInput(grid.getItem(0), grid.getItem(1), grid.getItem(2));
+    }
+
+    private static <I extends RecipeInput, R extends Recipe<I>> List<Match> findVanilla(Level level, CraftingContainer grid, RecipeType<R> type, int size, java.util.function.Function<CraftingContainer, I> input) {
         if (!fits(grid, size)) return List.of();
         List<Match> matches = new ArrayList<>();
-        for (R recipe : level.getRecipeManager().getRecipesFor(type, grid, level)) matches.add(new Vanilla(recipe, size));
+        for (var recipe : level.getRecipeManager().getRecipesFor(type, input.apply(grid), level)) matches.add(new Vanilla<>(recipe.id(), recipe.value(), size, input));
         return matches;
     }
 
@@ -144,31 +152,40 @@ public final class StationTypes {
 
     /** Linear batches are restricted to known vanilla implementations, never third-party recipes. */
     public static boolean linear(Match match) {
-        if (!(match instanceof Vanilla vanilla)) return false;
+        if (!(match instanceof Vanilla<?> vanilla)) return false;
         Class<?> type = vanilla.recipe.getClass();
         return type == ShapedRecipe.class || type == ShapelessRecipe.class || type == StonecutterRecipe.class;
     }
 
-    private record Vanilla(Recipe<? super CraftingContainer> recipe, int slots) implements Match {
-
-        @Override
-        public ResourceLocation id() {
-            return recipe.getId();
-        }
+    private record Vanilla<I extends RecipeInput>(ResourceLocation id, Recipe<I> recipe, int slots,
+                                                  java.util.function.Function<CraftingContainer, I> input)
+            implements Match {
 
         @Override
         public boolean matches(Level level, CraftingContainer grid) {
-            return fits(grid, slots) && recipe.matches(grid, level);
+            return fits(grid, slots) && recipe.matches(input.apply(grid), level);
         }
 
         @Override
         public ItemStack assemble(Level level, CraftingContainer grid) {
-            return recipe.assemble(grid, level.registryAccess());
+            return recipe.assemble(input.apply(grid), level.registryAccess());
         }
 
         @Override
         public List<ItemStack> remaining(Level level, CraftingContainer grid) {
-            return recipe.getRemainingItems(grid);
+            var remaining = recipe.getRemainingItems(input.apply(grid));
+            var result = NonNullList.withSize(9, ItemStack.EMPTY);
+            // CraftingInput crops empty borders; restore the original station slot coordinates.
+            if (slots == 9) {
+                var positioned = grid.asPositionedCraftInput();
+                int width = positioned.input().width();
+                for (int i = 0; i < remaining.size(); i++) {
+                    result.set((positioned.top() + i / width) * 3 + positioned.left() + i % width, remaining.get(i));
+                }
+            } else {
+                for (int i = 0; i < remaining.size(); i++) result.set(i, remaining.get(i));
+            }
+            return result;
         }
 
         @Override

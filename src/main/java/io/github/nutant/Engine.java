@@ -10,9 +10,9 @@ import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.FluidUtil;
-import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenCustomHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
@@ -77,12 +77,13 @@ final class Engine {
             // Keep vanilla priority for the default selection, independent of the sorted alternatives.
             var manager = level.getRecipeManager();
             var crafting = net.minecraft.world.item.crafting.RecipeType.CRAFTING;
-            var first = manager.getRecipeFor(crafting, grid, level);
+            var input = grid.asCraftInput();
+            var first = manager.getRecipeFor(crafting, input, level);
             if (first.isEmpty()) return List.of();
-            var primary = first.get().getId();
-            for (var recipe : manager.getRecipesFor(crafting, grid, level)) {
-                var output = recipe.assemble(grid, level.registryAccess());
-                if (!output.isEmpty() && output.isItemEnabled(level.enabledFeatures())) result.add(recipe.getId());
+            var primary = first.get().id();
+            for (var recipe : manager.getRecipesFor(crafting, input, level)) {
+                var output = recipe.value().assemble(input, level.registryAccess());
+                if (!output.isEmpty() && output.isItemEnabled(level.enabledFeatures())) result.add(recipe.id());
             }
             result.sort(java.util.Comparator.naturalOrder());
             if (result.remove(primary)) result.add(0, primary);
@@ -123,7 +124,7 @@ final class Engine {
                 ItemStack rest = remaining.get(i);
                 if (input.isEmpty() || rest.isEmpty()) continue;
                 // A virtual container must empty into exactly the recipe's returned container.
-                var handler = FluidUtil.getFluidHandler(input.copy()).orElse(null);
+                var handler = input.copy().getCapability(Capabilities.FluidHandler.ITEM);
                 if (handler == null) continue;
                 FluidStack drained = handler.drain(Integer.MAX_VALUE, IFluidHandler.FluidAction.EXECUTE);
                 if (!drained.isEmpty() && ItemStack.matches(rest, handler.getContainer())) fluids[i] = drained;
@@ -166,7 +167,7 @@ final class Engine {
 
     private static void add(List<ItemStack> list, ItemStack type, int count) {
         for (ItemStack stack : list) {
-            if (ItemStack.isSameItemSameTags(type, stack)) {
+            if (ItemStack.isSameItemSameComponents(type, stack)) {
                 stack.grow(count);
                 return;
             }
@@ -202,7 +203,7 @@ final class Engine {
     private void load(StationEntity station, List<Pattern> patterns) {
         for (Pattern pattern : patterns) {
             Plan plan = resolve(station, pattern.type(), pattern.recipeId(), pattern.grid(), station.fluid);
-            if (plan != null && ItemStack.isSameItemSameTags(plan.result, pattern.result())) {
+            if (plan != null && ItemStack.isSameItemSameComponents(plan.result, pattern.result())) {
                 library.add(plan);
                 producers.putIfAbsent(plan.result, plan);
             }
@@ -280,7 +281,7 @@ final class Engine {
         for (Plan candidate : library) {
             if (budget <= 0) break;
             if (!accepts.test(candidate.result)) continue;
-            if (make(candidate)) return stock.take(s -> ItemStack.isSameItemSameTags(s, candidate.result), 1);
+            if (make(candidate)) return stock.take(s -> ItemStack.isSameItemSameComponents(s, candidate.result), 1);
         }
         return ItemStack.EMPTY;
     }

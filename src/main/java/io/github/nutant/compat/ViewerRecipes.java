@@ -14,6 +14,6 @@ final class ViewerRecipes {
         var level = Minecraft.getInstance().level;
         if (id == null || level == null) return false;
         var recipe = level.getRecipeManager().byKey(id).orElse(null);
-        return recipe != null && RecipeTransfer.typeOf(recipe) != null;
+        return recipe != null && RecipeTransfer.typeOf(recipe.value()) != null;
     }
 }

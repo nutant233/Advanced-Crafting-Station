@@ -10,8 +10,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 
@@ -23,7 +23,7 @@ public class UpgradeTests {
         var pos = new BlockPos(1, 1, 1);
         helper.setBlock(pos, StationMod.BLOCK.get());
         var station = (StationEntity) helper.getBlockEntity(pos);
-        var player = helper.makeMockPlayer();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         player.setPos(station.getBlockPos().getCenter());
         return station.createMenu(1, player.getInventory(), player);
     }
@@ -43,7 +43,7 @@ public class UpgradeTests {
         var second = Engine.result(s);
         s.favorite();
         h.assertTrue(!first.is(second.getItem()) && s.favorites.size() == 2, "preserve distinct outputs");
-        s.load(s.saveWithoutMetadata());
+        s.loadWithComponents(s.saveWithoutMetadata(h.getLevel().registryAccess()), h.getLevel().registryAccess());
         s.buffer.setStackInSlot(0, new ItemStack(Items.DIRT));
         s.buffer.setStackInSlot(1, new ItemStack(Items.FEATHER));
         s.craft(player, 1, false);
@@ -64,12 +64,12 @@ public class UpgradeTests {
             menu.quickMoveStack(player, StationMenu.SIZE + i);
         }
         h.assertTrue(s.unlockedTypes().size() == 3, "install both upgrades");
-        h.assertTrue(RecipeTransfer.apply(menu, new ResourceLocation(StationMod.ID, "test_stone")), "select stone, not andesite");
+        h.assertTrue(RecipeTransfer.apply(menu, ResourceLocation.fromNamespaceAndPath(StationMod.ID, "test_stone")), "select stone, not andesite");
         s.favorite();
-        h.assertTrue(RecipeTransfer.apply(menu, new ResourceLocation("minecraft", "stone_slab_from_stone_stonecutting")), "slab pattern");
+        h.assertTrue(RecipeTransfer.apply(menu, ResourceLocation.fromNamespaceAndPath("minecraft", "stone_slab_from_stone_stonecutting")), "slab pattern");
         s.favorite();
-        h.assertTrue(RecipeTransfer.apply(menu, new ResourceLocation(StationMod.ID, "test_smith")), "smith pattern");
-        s.load(s.saveWithoutMetadata());
+        h.assertTrue(RecipeTransfer.apply(menu, ResourceLocation.fromNamespaceAndPath(StationMod.ID, "test_smith")), "smith pattern");
+        s.loadWithComponents(s.saveWithoutMetadata(h.getLevel().registryAccess()), h.getLevel().registryAccess());
         var inputs = List.of(Items.DIRT, Items.FEATHER, Items.PAPER, Items.FLINT);
         for (int i = 0; i < 4; i++) s.buffer.setStackInSlot(i, new ItemStack(inputs.get(i), i < 2 ? 1 : 2));
         var cutter = s.upgrade.extractItem(0, 1, false);
@@ -109,7 +109,7 @@ public class UpgradeTests {
     public static void cutting(GameTestHelper h) {
         var menu = open(h);
         var s = menu.station();
-        var id = new ResourceLocation("minecraft", "stone_slab_from_stone_stonecutting");
+        var id = ResourceLocation.fromNamespaceAndPath("minecraft", "stone_slab_from_stone_stonecutting");
         h.assertTrue(!RecipeTransfer.apply(menu, id), "locked transfer");
         h.assertTrue(!s.upgrade.insertItem(0, new ItemStack(Items.DIRT), false).isEmpty(), "invalid upgrade");
         h.assertTrue(s.upgrade.insertItem(0, new ItemStack(Items.STONECUTTER, 2), false).getCount() == 1, "single upgrade");
@@ -121,12 +121,12 @@ public class UpgradeTests {
         h.assertTrue(s.favorites.size() == 2, "same input different output");
         s.recipeId = id;
         s.buffer.setStackInSlot(0, new ItemStack(Items.STONE, 5));
-        s.craft(h.makeMockPlayer(), 5, false);
+        s.craft(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), 5, false);
         h.assertTrue(s.buffer.getStackInSlot(0).is(Items.STONE_SLAB) && s.buffer.getStackInSlot(0).getCount() == 10, "batch slabs");
-        var tag = s.saveWithoutMetadata();
+        var tag = s.saveWithoutMetadata(h.getLevel().registryAccess());
         s.upgrade.extractItem(0, 1, false);
         h.assertTrue(s.type.equals(StationTypes.CRAFTING) && !s.unlocked(StationTypes.STONECUTTING), "lock after removal");
-        s.load(tag);
+        s.loadWithComponents(tag, h.getLevel().registryAccess());
         h.assertTrue(s.type.equals(StationTypes.STONECUTTING) && id.equals(s.recipeId) && id.equals(s.history.get(0).recipeId()) && s.favorites.size() == 2, "persist selection");
         h.succeed();
     }
@@ -136,11 +136,11 @@ public class UpgradeTests {
         var menu = open(h);
         var s = menu.station();
         s.upgrade.setStackInSlot(0, new ItemStack(Items.SMITHING_TABLE));
-        h.assertTrue(RecipeTransfer.apply(menu, new ResourceLocation("minecraft", "netherite_sword_smithing")), "smithing import");
-        s.grid.get(1).setHoverName(Component.literal("Smith"));
+        h.assertTrue(RecipeTransfer.apply(menu, ResourceLocation.fromNamespaceAndPath("minecraft", "netherite_sword_smithing")), "smithing import");
+        s.grid.get(1).set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Smith"));
         s.grid.get(1).setDamageValue(20);
         for (int i = 0; i < 3; i++) s.buffer.setStackInSlot(i, s.grid.get(i).copy());
-        s.craft(h.makeMockPlayer(), 1, false);
+        s.craft(h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), 1, false);
         var sword = s.buffer.getStackInSlot(0);
         h.assertTrue(sword.is(Items.NETHERITE_SWORD) && sword.getDamageValue() == 20 && sword.getHoverName().getString().equals("Smith"), "preserve equipment NBT");
         h.assertTrue(s.buffer.getStackInSlot(1).isEmpty() && s.buffer.getStackInSlot(2).isEmpty(), "consume all three inputs");
@@ -149,7 +149,7 @@ public class UpgradeTests {
 
     @GameTest(template = "empty")
     public static void addon(GameTestHelper h) {
-        var id = new ResourceLocation("example", "press");
+        var id = ResourceLocation.fromNamespaceAndPath("example", "press");
         if (!StationTypes.ids().contains(id)) StationTypes.register(id, Component.literal("Press"), stack -> stack.is(Items.PISTON), (level, grid) -> List.of(new StationTypes.Match() {
 
             public ResourceLocation id() {
@@ -173,7 +173,7 @@ public class UpgradeTests {
         s.grid.set(0, new ItemStack(Items.OAK_PLANKS));
         s.grid.set(3, new ItemStack(Items.OAK_PLANKS));
         s.buffer.setStackInSlot(0, new ItemStack(Items.COBBLESTONE));
-        var player = h.makeMockPlayer();
+        var player = h.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         s.craft(player, 1, true);
         h.assertTrue(s.buffer.getStackInSlot(0).is(Items.COBBLESTONE), "locked producer cannot run");
         s.upgrade.setStackInSlot(0, new ItemStack(Items.PISTON));

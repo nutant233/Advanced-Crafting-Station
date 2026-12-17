@@ -6,8 +6,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraftforge.gametest.GameTestHolder;
-import net.minecraftforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 @GameTestHolder(StationMod.ID)
 @PrefixGameTestTemplate(false)
@@ -31,7 +31,7 @@ public class StationTests {
         helper.setBlock(POS.west(), Blocks.CHEST);
         var west = (ChestBlockEntity) helper.getBlockEntity(POS.west());
         west.setItem(0, new ItemStack(Items.OAK_LOG, 7));
-        var player = helper.makeMockPlayer();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         player.setPos(station.getBlockPos().getCenter());
         var menu = station.createMenu(1, player.getInventory(), player);
         menu.clickMenuButton(player, StationMenu.MATERIALS);
@@ -63,40 +63,51 @@ public class StationTests {
     @GameTest(template = "empty")
     public static void batch(GameTestHelper helper) {
         var station = place(helper, 3);
-        var player = helper.makeMockPlayer();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         station.craft(player, 2, false);
         helper.assertTrue(count(station, Items.OAK_PLANKS) == 8, "batch yield");
         station.craft(player, -1, false);
         helper.assertTrue(count(station, Items.OAK_PLANKS) == 12, "exhausted stock");
         helper.assertTrue(((ChestBlockEntity) helper.getBlockEntity(POS.east())).isEmpty(), "logs consumed");
         var restored = new StationEntity(station.getBlockPos(), station.getBlockState());
-        restored.load(station.saveWithoutMetadata());
+        restored.loadWithComponents(station.saveWithoutMetadata(helper.getLevel().registryAccess()), helper.getLevel().registryAccess());
         helper.assertTrue(count(restored, Items.OAK_PLANKS) == 12 && restored.history.size() == 1 && restored.grid.get(0).is(Items.OAK_LOG), "save and restore");
         helper.succeed();
+    }
+
+    static class TestBarrel extends net.minecraft.world.level.block.entity.BarrelBlockEntity {
+
+        final net.neoforged.neoforge.fluids.capability.templates.FluidTank fluid = new net.neoforged.neoforge.fluids.capability.templates.FluidTank(1000);
+
+        TestBarrel(BlockPos pos) {
+            super(pos, Blocks.BARREL.defaultBlockState());
+        }
+    }
+
+    @net.neoforged.fml.common.EventBusSubscriber(modid = StationMod.ID)
+    public static class TestCapabilities {
+
+        @net.neoforged.bus.api.SubscribeEvent
+        public static void register(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+            event.registerBlockEntity(net.neoforged.neoforge.capabilities.Capabilities.FluidHandler.BLOCK,
+                    net.minecraft.world.level.block.entity.BlockEntityType.BARREL, (be, side) -> be instanceof TestBarrel test ? test.fluid : null);
+        }
     }
 
     @GameTest(template = "empty")
     public static void fluid(GameTestHelper helper) {
         var station = place(helper, 2);
-        var player = helper.makeMockPlayer();
-        var tank = new net.minecraftforge.fluids.capability.templates.FluidTank(1000);
-        tank.setFluid(new net.minecraftforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000));
-        var pos = helper.absolutePos(POS.west());
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var tank = new TestBarrel(helper.absolutePos(POS.west()));
+        tank.fluid.setFluid(new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER, 1000));
         helper.setBlock(POS.west(), Blocks.BARREL);
-        helper.getLevel().setBlockEntity(new net.minecraft.world.level.block.entity.BarrelBlockEntity(pos, Blocks.BARREL.defaultBlockState()) {
-
-            @Override
-            public <T> net.minecraftforge.common.util.LazyOptional<T> getCapability(
-                                                                                    net.minecraftforge.common.capabilities.Capability<T> cap, net.minecraft.core.Direction side) {
-                if (cap == net.minecraftforge.common.capabilities.ForgeCapabilities.FLUID_HANDLER)
-                    return net.minecraftforge.common.util.LazyOptional.of(() -> tank).cast();
-                return super.getCapability(cap, side);
-            }
-        });
-        station.grid.set(1, new ItemStack(Items.WATER_BUCKET));
+        helper.getLevel().setBlockEntity(tank);
+        // A cropped 1x2 input at the bottom right must return the bucket at station slot 8.
+        station.grid.set(5, station.grid.set(0, ItemStack.EMPTY));
+        station.grid.set(8, new ItemStack(Items.WATER_BUCKET));
         station.fluid = true;
         station.craft(player, 2, false);
-        helper.assertTrue(tank.isEmpty() && count(station, Items.CLAY_BALL) == 1 && count(station, Items.BUCKET) == 0, "virtual bucket");
+        helper.assertTrue(tank.fluid.isEmpty() && count(station, Items.CLAY_BALL) == 1 && count(station, Items.BUCKET) == 0, "virtual bucket");
         station.buffer.setStackInSlot(5, new ItemStack(Items.WATER_BUCKET));
         station.fluid = false;
         station.craft(player, 1, false);
@@ -107,7 +118,7 @@ public class StationTests {
     @GameTest(template = "empty")
     public static void menu(GameTestHelper helper) {
         var station = place(helper, 1);
-        var player = helper.makeMockPlayer();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         player.setPos(station.getBlockPos().getCenter());
         var menu = station.createMenu(1, player.getInventory(), player);
         helper.assertTrue(menu.icon(StationMenu.RESULT).is(Items.OAK_PLANKS), "recipe preview");
@@ -128,7 +139,7 @@ public class StationTests {
         for (int slot = 1; slot < 16; slot++) chest.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
         station.favorite();
         for (int slot : new int[] { 0, 1, 3, 4 }) station.grid.set(slot, new ItemStack(Items.OAK_PLANKS));
-        int done = Engine.craft(station, helper.makeMockPlayer(), 4096, true);
+        int done = Engine.craft(station, helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), 4096, true);
         helper.assertTrue(done == 1024 && count(station, Items.CRAFTING_TABLE) == 1024, "partial batch after rollback");
         helper.assertTrue(chest.isEmpty() && count(station, Items.OAK_PLANKS) == 0, "all logs consumed exactly once");
         helper.succeed();
@@ -142,7 +153,7 @@ public class StationTests {
         for (int i = 0; i < 9; i++) station.grid.set(i, new ItemStack(Items.IRON_INGOT));
         station.favorite();
         station.buffer.setStackInSlot(0, new ItemStack(Items.IRON_INGOT, 8));
-        int done = Engine.craft(station, helper.makeMockPlayer(), 4096, true);
+        int done = Engine.craft(station, helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL), 4096, true);
         helper.assertTrue(done == 0 && count(station, Items.IRON_INGOT) == 8 && count(station, Items.IRON_BLOCK) == 0,
                 "packing cycle must leave partial reservations intact");
         helper.succeed();
@@ -152,9 +163,9 @@ public class StationTests {
     public static void exactNbt(GameTestHelper helper) {
         var station = place(helper, 4);
         var tagged = new ItemStack(Items.OAK_LOG, 4);
-        tagged.getOrCreateTag().putString("variant", "reserved");
+        tagged.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("reserved"));
         station.buffer.setStackInSlot(0, tagged);
-        var player = helper.makeMockPlayer();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         helper.assertTrue(Engine.preview(station, player).materials().size() == 2, "distinct NBT entries");
         helper.assertTrue(Engine.craft(station, player, 4, false) == 4 && ItemStack.matches(station.buffer.getStackInSlot(0), tagged) && ((ChestBlockEntity) helper.getBlockEntity(POS.east())).isEmpty(), "exact NBT has priority");
         helper.succeed();
@@ -163,7 +174,7 @@ public class StationTests {
     @GameTest(template = "empty")
     public static void chain(GameTestHelper helper) {
         var station = place(helper, 1);
-        var player = helper.makeMockPlayer();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         station.favorite();
         station.grid.set(0, new ItemStack(Items.OAK_PLANKS));
         station.grid.set(3, new ItemStack(Items.OAK_PLANKS));

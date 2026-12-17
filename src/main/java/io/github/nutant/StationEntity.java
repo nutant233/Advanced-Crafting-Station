@@ -3,6 +3,7 @@ package io.github.nutant;
 import io.github.nutant.api.StationTypes;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -17,7 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -147,40 +148,40 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
         return tag.contains("Recipe") ? ResourceLocation.tryParse(tag.getString("Recipe")) : null;
     }
 
-    private static ListTag encode(List<Pattern> library) {
+    private static ListTag encode(List<Pattern> library, HolderLookup.Provider registries) {
         ListTag list = new ListTag();
         for (Pattern pattern : library) {
             CompoundTag entry = new CompoundTag();
             NonNullList<ItemStack> stacks = NonNullList.create();
             stacks.addAll(pattern.grid());
-            ContainerHelper.saveAllItems(entry, stacks);
-            entry.put("Result", pattern.result().save(new CompoundTag()));
+            ContainerHelper.saveAllItems(entry, stacks, registries);
+            entry.put("Result", pattern.result().save(registries));
             saveSelection(entry, pattern.type(), pattern.recipeId());
             list.add(entry);
         }
         return list;
     }
 
-    private static void decode(ListTag list, List<Pattern> library) {
+    private static void decode(ListTag list, List<Pattern> library, HolderLookup.Provider registries) {
         library.clear();
         for (int i = 0; i < Math.min(64, list.size()); i++) {
             CompoundTag entry = list.getCompound(i);
             NonNullList<ItemStack> stacks = NonNullList.withSize(9, ItemStack.EMPTY);
-            ContainerHelper.loadAllItems(entry, stacks);
-            ItemStack output = ItemStack.of(entry.getCompound("Result"));
+            ContainerHelper.loadAllItems(entry, stacks, registries);
+            ItemStack output = ItemStack.parseOptional(registries, entry.getCompound("Result"));
             if (!output.isEmpty()) library.add(new Pattern(stacks, output, readType(entry), readRecipe(entry)));
         }
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
-        ContainerHelper.saveAllItems(tag, grid);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        ContainerHelper.saveAllItems(tag, grid, registries);
         saveSelection(tag, type, recipeId);
-        tag.put("Upgrades", upgrade.serializeNBT());
-        tag.put("Buffer", buffer.serializeNBT());
-        tag.put("History", encode(history));
-        tag.put("Favorites", encode(favorites));
+        tag.put("Upgrades", upgrade.serializeNBT(registries));
+        tag.put("Buffer", buffer.serializeNBT(registries));
+        tag.put("History", encode(history, registries));
+        tag.put("Favorites", encode(favorites, registries));
         tag.putInt("Range", range);
         tag.putInt("Amount", amount);
         tag.putInt("Source", source);
@@ -188,21 +189,21 @@ public final class StationEntity extends BlockEntity implements MenuProvider {
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         CompoundTag upgrades = tag.getCompound("Upgrades");
         upgrades.putInt("Size", UPGRADE_COUNT);
-        upgrade.deserializeNBT(upgrades);
+        upgrade.deserializeNBT(registries, upgrades);
         grid.clear();
-        ContainerHelper.loadAllItems(tag, grid);
+        ContainerHelper.loadAllItems(tag, grid, registries);
         type = readType(tag);
         recipeId = readRecipe(tag);
         validateType();
         CompoundTag stored = tag.getCompound("Buffer");
         stored.putInt("Size", 36);
-        buffer.deserializeNBT(stored);
-        decode(tag.getList("History", Tag.TAG_COMPOUND), history);
-        decode(tag.getList("Favorites", Tag.TAG_COMPOUND), favorites);
+        buffer.deserializeNBT(registries, stored);
+        decode(tag.getList("History", Tag.TAG_COMPOUND), history, registries);
+        decode(tag.getList("Favorites", Tag.TAG_COMPOUND), favorites, registries);
         range = Mth.clamp(tag.getInt("Range"), 1, 16);
         amount = Mth.clamp(tag.getInt("Amount"), 1, 4096);
         source = Mth.clamp(tag.getInt("Source"), 0, 2);

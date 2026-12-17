@@ -4,12 +4,12 @@ Call `io.github.nutant.api.StationTypes.register` once on **both logical sides**
 
 ```java
 StationTypes.register(
-    new ResourceLocation("example", "press"),
+    ResourceLocation.fromNamespaceAndPath("example", "press"),
     Component.translatable("station.example.press"),
     upgrade -> upgrade.is(Items.PISTON),
     (level, grid) -> List.of(new StationTypes.Match() {
         public ResourceLocation id() {
-            return new ResourceLocation("example", "press_coal");
+            return ResourceLocation.fromNamespaceAndPath("example", "press_coal");
         }
         public boolean matches(Level world, CraftingContainer input) {
             for (int slot = 0; slot < 9; slot++) {

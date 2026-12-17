@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+适用 Minecraft 1.21.1、NeoForge 21.1.234、JDK 21。使用 `./gradlew --max-workers=2 build` 构建，另行运行 `./gradlew --max-workers=2 -PgameTests runGameTestServer` 测试。添加 `-PcoreOnly` 可跳过所有配方查看器集成。
+
 直接使用附近容器里的材料合成物品。把中间产物的配方存为样板，合成站就能按需制作。例如，先收藏原木制木板的配方，再摆好木棍配方，点击「连锁」就能用原木直接制作木棍。
 
 ## 主要功能
@@ -22,6 +24,4 @@
 
 ## 推荐模组
 
-推荐安装 [Fast Recipe Search](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search)（可选）。在包含 10,840 条工作台配方的[服务端基准测试](docs/benchmark.md)中，安装 FRS 26.8.4 后，修改样板时的合成站刷新耗时从 **7.10 毫秒降至 0.106 毫秒**，约快 **67 倍**。查找全部匹配配方约快 **122 倍**。
-
-以上数据取两轮测试耗时中位数的平均值，测试时未连接外部容器。实际表现因硬件和整合包而异。
+推荐安装 [Fast Recipe Search](https://www.curseforge.com/minecraft/mc-mods/fast-recipe-search)（可选）。在一次包含 10,906 条工作台配方且未连接外部容器的[服务端对照测试](docs/benchmark.md)中，安装 FRS 26.8.4 后，修改样板的刷新耗时中位数从 0.668 毫秒降至 0.069 毫秒。实际表现因硬件和整合包而异。

@@ -7,7 +7,7 @@ import io.github.nutant.StationMod;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
@@ -25,7 +25,7 @@ public final class StationJei implements IModPlugin {
 
     @Override
     public ResourceLocation getPluginUid() {
-        return new ResourceLocation(StationMod.ID, "crafting");
+        return ResourceLocation.fromNamespaceAndPath(StationMod.ID, "crafting");
     }
 
     @Override
@@ -35,7 +35,7 @@ public final class StationJei implements IModPlugin {
         register(registration, RecipeTypes.SMITHING);
     }
 
-    private static <T extends Recipe<?>> void register(IRecipeTransferRegistration registration, RecipeType<T> type) {
+    private static <T extends RecipeHolder<?>> void register(IRecipeTransferRegistration registration, RecipeType<T> type) {
         var helper = registration.getTransferHelper();
         registration.addRecipeTransferHandler(new IRecipeTransferHandler<StationMenu, T>() {
 
@@ -57,7 +57,7 @@ public final class StationJei implements IModPlugin {
             @Override
             public IRecipeTransferError transferRecipe(StationMenu menu, T recipe,
                                                        IRecipeSlotsView slots, Player player, boolean maxTransfer, boolean doTransfer) {
-                var id = recipe.getId();
+                var id = recipe.id();
                 if (!ViewerRecipes.supported(id)) return helper.createInternalError();
                 if (doTransfer) RecipeTransfer.send(menu, id);
                 return null;
