@@ -24,9 +24,9 @@ import java.util.function.Predicate;
 /** Station modes. Register on both sides during common setup, not during datapack reload. */
 public final class StationTypes {
 
-    public static final ResourceLocation CRAFTING = ResourceLocation.fromNamespaceAndPath("minecraft", "crafting");
-    public static final ResourceLocation STONECUTTING = ResourceLocation.fromNamespaceAndPath("minecraft", "stonecutting");
-    public static final ResourceLocation SMITHING = ResourceLocation.fromNamespaceAndPath("minecraft", "smithing");
+    public static final ResourceLocation CRAFTING = new ResourceLocation("minecraft", "crafting");
+    public static final ResourceLocation STONECUTTING = new ResourceLocation("minecraft", "stonecutting");
+    public static final ResourceLocation SMITHING = new ResourceLocation("minecraft", "smithing");
 
     /** Read recipes from the supplied level on each call. Match IDs must be stable and unique within a mode. */
     @FunctionalInterface
@@ -72,7 +72,7 @@ public final class StationTypes {
         register(STONECUTTING, Blocks.STONECUTTER.getName(), stack -> stack.is(Items.STONECUTTER),
                 (level, grid) -> findVanilla(level, grid, RecipeType.STONECUTTING, 1));
         register(SMITHING, Blocks.SMITHING_TABLE.getName(), stack -> stack.is(Items.SMITHING_TABLE),
-                (level, grid) -> findVanilla(level, grid, RecipeType.SMITHING, 3));
+                (level, grid) -> findVanilla(level, grid, RecipeType.SMITHING, 2));
     }
 
     private StationTypes() {}
@@ -123,8 +123,8 @@ public final class StationTypes {
                 return List.of(new Vanilla(crafting, 9));
             if (STONECUTTING.equals(type) && recipe instanceof StonecutterRecipe stone && recipe.getType() == RecipeType.STONECUTTING)
                 return List.of(new Vanilla(stone, 1));
-            if (SMITHING.equals(type) && recipe instanceof net.minecraft.world.item.crafting.SmithingRecipe smith && recipe.getType() == RecipeType.SMITHING)
-                return List.of(new Vanilla(smith, 3));
+            if (SMITHING.equals(type) && recipe instanceof net.minecraft.world.item.crafting.UpgradeRecipe smith && recipe.getType() == RecipeType.SMITHING)
+                return List.of(new Vanilla(smith, 2));
             return List.of();
         }
         return mode.finder.find(level, grid);
@@ -163,7 +163,7 @@ public final class StationTypes {
 
         @Override
         public ItemStack assemble(Level level, CraftingContainer grid) {
-            return recipe.assemble(grid, level.registryAccess());
+            return recipe.assemble(grid);
         }
 
         @Override

@@ -36,9 +36,8 @@
   "gui.advancedcraftingstation.previous_output": "Previous output",
   "gui.advancedcraftingstation.next_output": "Next output",
   "gui.advancedcraftingstation.cycle_output": "Scroll or left/right-click to change output.",
-  "gui.advancedcraftingstation.smithing_0": "Smithing template",
-  "gui.advancedcraftingstation.smithing_1": "Equipment",
-  "gui.advancedcraftingstation.smithing_2": "Material",
+  "gui.advancedcraftingstation.smithing_0": "Equipment",
+  "gui.advancedcraftingstation.smithing_1": "Material",
   "gui.advancedcraftingstation.locked": "Requires upgrade: %s",
   "gui.advancedcraftingstation.pattern_type": "Recipe type: %s",
   "gui.advancedcraftingstation.delete_tip": "Right-click to delete."

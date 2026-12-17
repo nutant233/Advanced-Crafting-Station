@@ -3,7 +3,7 @@ package io.github.nutant;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.inventory.TransientCraftingContainer;
+import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -28,23 +28,23 @@ public class SearchBenchmark {
         var crafting = RecipeType.CRAFTING;
         boolean frs = ModList.get().isLoaded("fastrecipesearch");
         String impl = manager.getClass().getName();
-        h.assertTrue(frs == Boolean.getBoolean("station.expectedFrs") && frs == impl.contains("fastrecipesearch"), "Unexpected recipe manager: " + impl);
+        check(h, frs == Boolean.getBoolean("station.expectedFrs") && frs == impl.contains("fastrecipesearch"), "Unexpected recipe manager: " + impl);
         var pos = new BlockPos(1, 1, 1);
         h.setBlock(pos, StationMod.BLOCK.get());
         var station = (StationEntity) h.getBlockEntity(pos);
         var player = h.makeMockPlayer();
-        player.setPos(station.getBlockPos().getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(station.getBlockPos()));
         station.grid.set(0, new ItemStack(Items.DIRT));
         station.grid.set(1, new ItemStack(Items.FEATHER));
         var menu = station.createMenu(7, player.getInventory(), player);
-        var grid = new TransientCraftingContainer(menu, 3, 3, station.grid);
-        var miss = new TransientCraftingContainer(menu, 3, 3);
+        var grid = Legacy.grid(menu, 3, 3, station.grid);
+        var miss = new CraftingContainer(menu, 3, 3);
         miss.setItem(0, new ItemStack(Items.BEDROCK));
         miss.setItem(8, new ItemStack(Items.FEATHER));
         var all = manager.getAllRecipesFor(crafting);
         var extra = all.stream().filter(r -> r.getId().getNamespace().equals(StationMod.ID) && r.getId().getPath().startsWith("bench_")).count();
         System.out.printf("ACS_BENCH frs=%s manager=%s crafting=%d generated=%d%n", frs, impl, all.size(), extra);
-        h.assertTrue(Engine.choices(station).size() == 2 && manager.getRecipeFor(crafting, miss, level).isEmpty(), "benchmark fixtures changed");
+        check(h, Engine.choices(station).size() == 2 && manager.getRecipeFor(crafting, miss, level).isEmpty(), "benchmark fixtures changed");
         measure("first_hit", () -> manager.getRecipeFor(crafting, grid, level).isPresent() ? 1 : 0, 1);
         measure("miss", () -> manager.getRecipeFor(crafting, miss, level).isPresent() ? 1 : 0, 0);
         measure("all_matches", () -> manager.getRecipesFor(crafting, grid, level).size(), 2);
@@ -76,5 +76,9 @@ public class SearchBenchmark {
         }
         Arrays.sort(batches);
         System.out.printf(Locale.ROOT, "ACS_BENCH %s median_us=%.3f p95_batch_us=%.3f%n", label, batches[10], batches[19]);
+    }
+
+    private static void check(GameTestHelper h, boolean valid, String message) {
+        if (!valid) h.fail(message);
     }
 }

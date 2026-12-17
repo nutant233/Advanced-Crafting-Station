@@ -7,7 +7,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.CraftingContainer;
-import net.minecraft.world.inventory.TransientCraftingContainer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fluids.FluidStack;
@@ -57,8 +56,8 @@ final class Engine {
 
     private static CraftingContainer grid(List<ItemStack> template) {
         var items = NonNullList.withSize(9, ItemStack.EMPTY);
-        for (int i = 0; i < 9; i++) items.set(i, template.get(i).copyWithCount(1));
-        return new TransientCraftingContainer(MENU, 3, 3, items);
+        for (int i = 0; i < 9; i++) items.set(i, Legacy.copy(template.get(i), 1));
+        return Legacy.grid(MENU, 3, 3, items);
     }
 
     static ItemStack result(StationEntity station) {
@@ -81,8 +80,8 @@ final class Engine {
             if (first.isEmpty()) return List.of();
             var primary = first.get().getId();
             for (var recipe : manager.getRecipesFor(crafting, grid, level)) {
-                var output = recipe.assemble(grid, level.registryAccess());
-                if (!output.isEmpty() && output.isItemEnabled(level.enabledFeatures())) result.add(recipe.getId());
+                var output = recipe.assemble(grid);
+                if (!output.isEmpty()) result.add(recipe.getId());
             }
             result.sort(java.util.Comparator.naturalOrder());
             if (result.remove(primary)) result.add(0, primary);
@@ -91,7 +90,7 @@ final class Engine {
         for (var match : StationTypes.find(type, level, grid, null)) {
             if (!match.matches(level, grid)) continue;
             var stack = match.assemble(level, grid);
-            if (!stack.isEmpty() && stack.isItemEnabled(level.enabledFeatures())) result.add(match.id());
+            if (!stack.isEmpty()) result.add(match.id());
         }
         return result;
     }
@@ -108,7 +107,7 @@ final class Engine {
             if (selected != null && !selected.equals(recipe.id())) continue;
             if (!recipe.matches(level, grid)) continue;
             ItemStack output = recipe.assemble(level, grid);
-            if (output.isEmpty() || !output.isItemEnabled(level.enabledFeatures())) continue;
+            if (output.isEmpty()) continue;
             return plan(level, template, grid, type, recipe, output, fluid);
         }
         return null;
@@ -171,7 +170,7 @@ final class Engine {
                 return;
             }
         }
-        list.add(type.copyWithCount(count));
+        list.add(Legacy.copy(type, count));
     }
 
     static int craft(StationEntity station, Player player, int times, boolean chain) {
@@ -289,7 +288,7 @@ final class Engine {
     private Predicate<ItemStack> alternatives(Plan plan, CraftingContainer grid, int index) {
         return stack -> {
             ItemStack previous = grid.getItem(index);
-            grid.setItem(index, stack.copyWithCount(1));
+            grid.setItem(index, Legacy.copy(stack, 1));
             try {
                 return plan.recipe.matches(level, grid) && ItemStack.matches(plan.result, plan.recipe.assemble(level, grid));
             } finally {

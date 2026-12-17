@@ -3,13 +3,11 @@ package io.github.nutant;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.extensions.IForgeMenuType;
-import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -27,7 +25,7 @@ public final class StationMod {
     private static final DeferredRegister<BlockEntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, ID);
     private static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, ID);
     static final RegistryObject<Block> BLOCK = BLOCKS.register("station", StationBlock::new);
-    static final RegistryObject<Item> ITEM = ITEMS.register("station", () -> new BlockItem(BLOCK.get(), new Item.Properties()));
+    static final RegistryObject<Item> ITEM = ITEMS.register("station", () -> new BlockItem(BLOCK.get(), new Item.Properties().tab(net.minecraft.world.item.CreativeModeTab.TAB_DECORATIONS)));
     static final RegistryObject<BlockEntityType<StationEntity>> ENTITY = ENTITIES.register("station",
             () -> BlockEntityType.Builder.of(StationEntity::new, BLOCK.get()).build(null));
     public static final RegistryObject<MenuType<StationMenu>> MENU = MENUS.register("station", () -> IForgeMenuType.create(StationMenu::new));
@@ -39,11 +37,6 @@ public final class StationMod {
         ENTITIES.register(bus);
         MENUS.register(bus);
         RecipeTransfer.register();
-        bus.addListener(this::creativeTab);
-    }
-
-    private void creativeTab(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) event.accept(ITEM.get());
     }
 
     @Mod.EventBusSubscriber(modid = ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)

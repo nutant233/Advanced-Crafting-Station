@@ -50,7 +50,7 @@ final class Stock {
         int available, displayed, used, produced;
 
         Entry(ItemStack stack) {
-            key = stack.copyWithCount(1);
+            key = Legacy.copy(stack, 1);
         }
     }
 
@@ -135,7 +135,7 @@ final class Stock {
 
     List<ItemStack> materials() {
         var totals = new ObjectArrayList<ItemStack>(entries.size());
-        for (Entry entry : entries) if (entry.displayed > 0) totals.add(entry.key.copyWithCount(entry.displayed));
+        for (Entry entry : entries) if (entry.displayed > 0) totals.add(Legacy.copy(entry.key, entry.displayed));
         return totals;
     }
 
@@ -180,7 +180,7 @@ final class Stock {
             Entry entry = entries.get(i);
             if ((long) entry.available + entry.produced <= entry.used || !accepts.test(entry.key)) continue;
             int n = reserve(entry, count);
-            if (n > 0) return entry.key.copyWithCount(n);
+            if (n > 0) return Legacy.copy(entry.key, n);
         }
         return ItemStack.EMPTY;
     }
@@ -253,7 +253,7 @@ final class Stock {
         }
         for (Entry entry : entries) {
             int remaining = entry.produced - entry.used;
-            if (remaining > 0) store(entry.key.copyWithCount(remaining));
+            if (remaining > 0) store(Legacy.copy(entry.key, remaining));
         }
         return true;
     }
